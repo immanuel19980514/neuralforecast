@@ -124,6 +124,29 @@ def parent_legs(source, parent_tf, start, end):
     return legs
 
 
+def leg_category(legs_parent, index):
+    """判断一条父浪 leg 是推动浪还是调整浪，决定子周期按 5 浪还是 3 浪去找。
+
+    按道氏结构定：向上 leg 创出更高的高点才是顺势推动，没创新高就是逆势调整；
+    向下 leg 创新低才是推动，否则是调整。
+
+    只看 leg 自身方向（left 是低点就当推动）只在上涨行情里成立：
+    下跌行情里每一个反弹的 b 浪都从左低点起算，会被误判成推动浪。
+
+    序列开头不足两条 leg 时没有同类型的上一个枢轴可比，退回「顺方向即推动」。
+    """
+    _, left, right, _ = legs_parent[index]
+    up = left["kind"] == "low"
+    if index < 2:
+        return "impulse" if up else "corrective"
+    # leg i 的终点与本 leg 起点反向，所以 i-2 的终点就是「上一个同类型的枢轴」
+    previous = legs_parent[index - 2][2]["price"]
+    if up:
+        return "impulse" if right["price"] > previous else "corrective"
+        
+    return "impulse" if right["price"] < previous else "corrective"
+
+
 def _trim(points, max_legs, timeframe):
     """裁剪到「奇数条 leg 且不超过上限」。
 
@@ -677,7 +700,7 @@ def detect(conn, source, config, timeframe, start, end):
     groups = []
     if parent_tf and legs_parent:
         # 子周期：每个父浪 leg 一个窗口；识别绝不跨父浪 leg
-        for leg_no, left, right, span in legs_parent:
+        for index, (leg_no, left, right, span) in enumerate(legs_parent):
             upper = right["time"] + span
             #将左边时间到右边时间之间的枢轴点筛选出来，组成[p1, p2, ..., pN]
             window = [p for p in points if left["time"] <= p["time"] < upper]
@@ -686,9 +709,9 @@ def detect(conn, source, config, timeframe, start, end):
                 # 但枢轴不能漏：按相邻枢轴逐腿存 MonoWave
                 _store_monos(conn, timeframe, degree, window, parent_tf, leg_no, cfg)
                 continue
-            # 类别按这条父浪 leg 自己的方向定（上涨 leg 是推动），与 --rang 无关；
+            # 类别按这条 leg 在父级结构里的角色定（创新高/新低才算推动），与 --rang 无关；
             # 不能按 leg_no 的奇偶推，那等于默认“整个数据集的第一条 leg 向上”
-            category = "impulse" if left["kind"] == "low" else "corrective"
+            category = leg_category(legs_parent, index)
             # 窗口内枢轴超过上限时，先用结构突破细分；切不动就整段交给 _trim 裁剪
             splitwindows = split_windows(window, max_legs)
 
