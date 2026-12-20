@@ -1,4 +1,8 @@
 .ipynb_checkpoints
+*/logs/*
+*/figure/*
+*/db/*
+*/checkpoints/*
 __pycache__
 *.egg-info
 Gemfile*
