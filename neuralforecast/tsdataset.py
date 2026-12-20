@@ -63,14 +63,31 @@ class TimeSeriesLoader(DataLoader):
             return torch.stack(batch, 0, out=out)
 
         elif isinstance(elem, Mapping):
+            # Series are stored unpadded; left-pad to the longest series in
+            # this batch so a long series does not inflate every batch.
+            batch = list(batch)
+            width = max(d["temporal"].shape[-1] for d in batch)
+            if any(d["temporal"].shape[-1] != width for d in batch):
+                padded = []
+                for d in batch:
+                    t = d["temporal"]
+                    if t.shape[-1] != width:
+                        t = torch.nn.functional.pad(t, (width - t.shape[-1], 0))
+                    padded.append({**d, "temporal": t})
+                batch = padded
+            # Training windows depend on the dataset-wide length, see
+            # BaseModel._create_windows.
+            max_size = self.dataset.max_size
             if elem["static"] is None:
                 return dict(
+                    max_size=max_size,
                     temporal=self.collate_fn([d["temporal"] for d in batch]),
                     temporal_cols=elem["temporal_cols"],
                     y_idx=elem["y_idx"],
                 )
 
             return dict(
+                max_size=max_size,
                 static=self.collate_fn([d["static"] for d in batch]),
                 static_cols=elem["static_cols"],
                 temporal=self.collate_fn([d["temporal"] for d in batch]),
@@ -199,17 +216,10 @@ class TimeSeriesDataset(BaseTimeSeriesDataset):
 
     def __getitem__(self, idx):
         if isinstance(idx, int):
-            # Parse temporal data and pad its left
-
-            temporal_size = (len(self.temporal_cols), self.max_size)
-            ts = self.temporal[self.indptr[idx] : self.indptr[idx + 1], :]
-            if temporal_size == (ts.shape[1], ts.shape[0]):
-                temporal = ts.permute(1, 0)
-            else:
-                temporal = torch.zeros(
-                    size=(len(self.temporal_cols), self.max_size), dtype=torch.float32
-                )
-                temporal[: len(self.temporal_cols), -len(ts) :] = ts.permute(1, 0)
+            # Parse temporal data
+            # Padding to the batch's longest series happens in the loader
+            temporal = self.temporal[self.indptr[idx] : self.indptr[idx + 1]]
+            temporal = temporal.permute(1, 0)
 
             # Add static data if available
             static = None if self.static is None else self.static[idx, :]
@@ -587,11 +597,7 @@ class LocalFilesTimeSeriesDataset(BaseTimeSeriesDataset):
         )
         data = self._as_torch_copy(data)
 
-        # Pad the temporal data to the left
-        temporal = torch.zeros(
-            size=(len(temporal_cols), self.max_size), dtype=torch.float32
-        )
-        temporal[: len(temporal_cols), -len(data) :] = data.permute(1, 0)
+        temporal = data.permute(1, 0)
 
         # Add static data if available
         static = None if self.static is None else self.static[idx, :]
@@ -782,6 +788,67 @@ class TimeSeriesDataModule(pl.LightningDataModule):
             **self.dataloaders_kwargs
         )
         return loader
+
+
+class _FullPanelLoader(TimeSeriesLoader):
+    """Collate the full panel once per fit, then index it in sampler order."""
+
+    def __init__(self, dataset, device, **kwargs):
+        super().__init__(dataset, **kwargs)
+        self._device = device
+        self._panel = None
+
+    def __iter__(self):
+        # Creating the iterator and drawing from the sampler consume the same
+        # RNG as the ordinary loader, so the series order matches it each epoch.
+        super().__iter__()
+        if self._panel is None:
+            items = [self.dataset[i] for i in range(len(self.dataset))]
+            panel = self._collate_fn(items)
+            self._panel = {
+                key: value.to(self._device) if torch.is_tensor(value) else value
+                for key, value in panel.items()
+            }
+        for indices in self.batch_sampler:
+            # Indexing copies, so in-place batch changes leave the cache intact.
+            idx = torch.as_tensor(indices, device=self._device)
+            yield {
+                key: value[idx] if torch.is_tensor(value) else value
+                for key, value in self._panel.items()
+            }
+
+
+class _MultivariateTimeSeriesDataModule(TimeSeriesDataModule):
+    def train_dataloader(self):
+        # Only a complete in-memory panel repeats every step. Keep custom
+        # datasets, samplers and worker settings on the normal path.
+        if (
+            type(self.dataset) is not TimeSeriesDataset
+            or self.dataloaders_kwargs
+            or not 0 < len(self.dataset) <= self.batch_size
+            or (self.drop_last and self.batch_size != len(self.dataset))
+        ):
+            return super().train_dataloader()
+        return _FullPanelLoader(
+            self.dataset,
+            device=self.trainer.strategy.root_device,
+            batch_size=self.batch_size,
+            shuffle=self.shuffle_train,
+            drop_last=self.drop_last,
+            **self._fit_dataloader_kwargs,
+        )
+
+    def _release_panel(self):
+        # Lightning can retain the loader through a reference cycle after fit.
+        loader = self.trainer.train_dataloader
+        if isinstance(loader, _FullPanelLoader):
+            loader._panel = None
+
+    def teardown(self, stage):
+        self._release_panel()
+
+    def on_exception(self, exception):
+        self._release_panel()
 
 
 class _DistributedTimeSeriesDataModule(TimeSeriesDataModule):

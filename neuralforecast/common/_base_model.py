@@ -2,6 +2,7 @@ __all__ = ["DistributedConfig", "BaseModel"]
 
 
 import codecs
+import functools
 import inspect
 import io
 import json
@@ -22,6 +23,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from pytorch_lightning.callbacks.early_stopping import EarlyStopping
+from pytorch_lightning.utilities.model_helpers import is_overridden
 
 import neuralforecast.losses.pytorch as losses
 from neuralforecast._serialization import (
@@ -40,6 +42,7 @@ from neuralforecast.tsdataset import (
     BaseTimeSeriesDataset,
     TimeSeriesDataModule,
     _DistributedTimeSeriesDataModule,
+    _MultivariateTimeSeriesDataModule,
 )
 
 from ..losses.pytorch import BasePointLoss, DistributionLoss
@@ -356,7 +359,62 @@ def _check_model_class(model_class, cls, path):
     )
 
 
-class BaseModel(pl.LightningModule):
+@contextmanager
+def _preserve_rng_state():
+    """Save the process-wide RNG state and restore it on exit.
+
+    Covers Python's ``random``, NumPy's legacy global generator and PyTorch's CPU
+    generator, plus the CUDA generators when CUDA has already been initialized
+    (asking for their state otherwise would initialize CUDA as a side effect).
+    The seeding done inside the block is therefore invisible to the caller.
+    """
+    py_state = random.getstate()
+    np_state = np.random.get_state()
+    torch_state = torch.get_rng_state()
+    cuda_states = (
+        torch.cuda.get_rng_state_all() if torch.cuda.is_initialized() else None
+    )
+    try:
+        yield
+    finally:
+        random.setstate(py_state)
+        np.random.set_state(np_state)
+        torch.set_rng_state(torch_state)
+        if cuda_states is not None:
+            torch.cuda.set_rng_state_all(cuda_states)
+
+
+def _restores_rng_state(method):
+    """Run ``method`` without leaking its seeding into the caller's RNG state."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with _preserve_rng_state():
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
+class _RNGIsolatedMeta(type):
+    """Keep model construction from reseeding the caller's global RNGs.
+
+    ``BaseModel.__init__`` seeds Python, NumPy and PyTorch with ``random_seed`` so
+    that the weights created by the subclass ``__init__`` are reproducible. That
+    seeding used to stay in effect after the constructor returned, so building or
+    loading a model silently replaced whatever seed the calling program had set.
+    Wrapping the whole instantiation (base and subclass ``__init__``) keeps the
+    weights a function of ``random_seed`` and hands the RNG state back untouched.
+    """
+
+    def __call__(cls, *args, **kwargs):
+        # No zero-argument ``super()`` here: it would add a ``__class__`` cell to
+        # this frame, which Lightning's ``save_hyperparameters`` frame walk takes
+        # for an ``__init__`` frame.
+        with _preserve_rng_state():
+            return type.__call__(cls, *args, **kwargs)
+
+
+class BaseModel(pl.LightningModule, metaclass=_RNGIsolatedMeta):
     EXOGENOUS_FUTR = True  # If the model can handle future exogenous variables
     EXOGENOUS_HIST = True  # If the model can handle historical exogenous variables
     EXOGENOUS_STAT = True  # If the model can handle static exogenous variables
@@ -882,6 +940,19 @@ class BaseModel(pl.LightningModule):
         ):
             self.loss.update_quantile(q=quantiles)
 
+    def _fit_trainer_kwargs(self, val_size):
+        kwargs = self.trainer_kwargs.copy()
+        if val_size == 0:
+            callbacks = kwargs.get("callbacks") or []
+            if isinstance(callbacks, pl.Callback):
+                callbacks = [callbacks]
+            # Validation is scheduled by steps, so checkpoints are only saved when it
+            # runs. Keep it for checkpointing and for callbacks that monitor a metric.
+            monitored = any(getattr(cb, "monitor", None) is not None for cb in callbacks)
+            if not monitored and not kwargs.get("enable_checkpointing"):
+                kwargs.setdefault("limit_val_batches", 0)
+        return kwargs
+
     def _fit_distributed(
         self,
         distributed_config,
@@ -934,7 +1005,7 @@ class BaseModel(pl.LightningModule):
         use_gpu = _is_gpu_accelerator(accelerator)
         # resolve "auto" once on the driver so the workers use the same accelerator
         # (otherwise Lightning resolves it again on each worker, e.g. to MPS)
-        trainer_kwargs = dict(self.trainer_kwargs)
+        trainer_kwargs = self._fit_trainer_kwargs(val_size)
         if accelerator == "auto":
             trainer_kwargs["accelerator"] = "gpu" if use_gpu else "cpu"
         distributor = TorchDistributor(
@@ -973,7 +1044,15 @@ class BaseModel(pl.LightningModule):
         self.val_size = val_size
         self.test_size = test_size
         is_local = isinstance(dataset, BaseTimeSeriesDataset)
-        if is_local:
+        if (
+            is_local
+            and self.MULTIVARIATE
+            and not self.trainer_kwargs.get("use_distributed_sampler")
+            and not is_overridden("on_before_batch_transfer", self)
+            and not is_overridden("transfer_batch_to_device", self)
+        ):
+            datamodule_constructor = _MultivariateTimeSeriesDataModule
+        elif is_local:
             datamodule_constructor = TimeSeriesDataModule
         else:
             datamodule_constructor = _DistributedTimeSeriesDataModule
@@ -1013,7 +1092,7 @@ class BaseModel(pl.LightningModule):
 
         if is_local:
             model = self
-            trainer = pl.Trainer(**model.trainer_kwargs)
+            trainer = pl.Trainer(**self._fit_trainer_kwargs(val_size))
             trainer.fit(model, datamodule=datamodule)
             model.metrics = trainer.callback_metrics
             model.__dict__.pop("_trainer", None)
@@ -1047,7 +1126,7 @@ class BaseModel(pl.LightningModule):
                 warnings.warn(
                     "ignoring optimizer_kwargs as the optimizer is not specified"
                 )
-            optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
+            optimizer = self._default_optimizer()
 
         lr_scheduler = {"frequency": 1, "interval": "step"}
         if self.lr_scheduler:
@@ -1071,6 +1150,26 @@ class BaseModel(pl.LightningModule):
                 optimizer=optimizer, step_size=self.lr_decay_steps, gamma=0.5
             )
         return {"optimizer": optimizer, "lr_scheduler": lr_scheduler}
+
+    def _default_optimizer(self):
+        params = list(self.parameters())
+        trainer = self._trainer
+        # Lightning refuses gradient clipping under mixed precision when the
+        # optimizer unscales gradients itself, as fused Adam does.
+        clips_under_amp = (
+            trainer is not None
+            and bool(trainer.gradient_clip_val)
+            and "mixed" in str(trainer.precision)
+        )
+        # torch only validates `fused=True` at the first step, so check the
+        # parameters here.
+        fusable = all(
+            p.is_floating_point() and p.device.type in ("cpu", "cuda", "mps")
+            for p in params
+        )
+        # One fused kernel for all parameters instead of one per tensor.
+        fused = fusable and not clips_under_amp
+        return torch.optim.Adam(params, lr=self.learning_rate, fused=fused or None)
 
     def get_test_size(self):
         return self.test_size
@@ -1104,7 +1203,8 @@ class BaseModel(pl.LightningModule):
             avg_loss,
             batch_size=int(count),
         )
-        self.valid_trajectories.append((self.global_step, avg_loss))
+        if self._trainer is None or not self.trainer.sanity_checking:
+            self.valid_trajectories.append((self.global_step, avg_loss))
         self.validation_step_outputs.clear()  # free memory (compute `avg_loss` per epoch)
 
     def serialize(self) -> bytes:
@@ -1155,6 +1255,10 @@ class BaseModel(pl.LightningModule):
         """Save the model to `path`, local or any fsspec-supported URL."""
         with fsspec.open(path, "wb") as f:
             f.write(self.serialize())
+
+    @classmethod
+    def _upgrade_hparams(cls, hparams):
+        """Update hyperparameters saved by an older version before rebuilding."""
 
     @classmethod
     def load(cls, path, allow_pickle=False, trust_remote=False, **kwargs):
@@ -1224,6 +1328,7 @@ class BaseModel(pl.LightningModule):
         dropped = _drop_unrestorable_kwargs(cls, hparams)
         if dropped:
             warnings.warn(_ignoring_runtime_settings(path, dropped), UserWarning, 4)
+        cls._upgrade_hparams(hparams)
         hparams.update(overrides)
         with _disable_torch_init():
             model = cls(**hparams)
@@ -1263,6 +1368,7 @@ class BaseModel(pl.LightningModule):
         dropped = _drop_unrestorable_kwargs(cls, hparams)
         if dropped:
             warnings.warn(_ignoring_runtime_settings(path, dropped), UserWarning, 3)
+        cls._upgrade_hparams(hparams)
         hparams.update(overrides)
 
         with _disable_torch_init():
@@ -1285,6 +1391,18 @@ class BaseModel(pl.LightningModule):
                 cutoff = -self.val_size - self.test_size
                 temporal = temporal[:, :, :cutoff]
 
+            # Batches are only padded to their longest series. Without start
+            # padding, a shorter series could still start windows inside the
+            # zeros up to the dataset's longest series. Only the last
+            # input_size - 1 of those zeros can hold a valid window, so restore
+            # that much and keep the same windows as with full-width padding.
+            if not self.start_padding_enabled and "max_size" in batch:
+                extra = min(
+                    batch["max_size"] - batch["temporal"].shape[-1],
+                    self.input_size - 1,
+                )
+                if extra > 0:
+                    temporal = torch.nn.functional.pad(temporal, (extra, 0))
             temporal = self.padder_train(temporal)
 
             if temporal.shape[-1] < window_size:
@@ -2680,6 +2798,7 @@ class BaseModel(pl.LightningModule):
             pred_trainer_kwargs["strategy"] = "auto"
         return pred_trainer_kwargs
 
+    @_restores_rng_state
     def predict(
         self,
         dataset,
@@ -2828,6 +2947,19 @@ class BaseModel(pl.LightningModule):
 
         return fcsts
 
+    def _release_predict_data(self, trainer):
+        """Detach the prediction data from a trainer the model still references.
+
+        Lightning keeps the model linked to its last trainer, and the trainer keeps
+        the datamodule and the cached batches, so the prediction dataset would stay
+        in memory until the next call. Uses private attributes, checked against
+        pytorch-lightning 2.6.
+        """
+        # Replacing the list keeps the batches returned to the caller intact.
+        trainer.predict_loop._predictions = []
+        trainer._data_connector.attach_data(self)
+        trainer.datamodule = None
+
     def _predict_with_trainer(self, trainer, datamodule):
         # Lightning doesn't restore train mode if predict raises, and doesn't force
         # it at the start of the next fit.
@@ -2836,6 +2968,7 @@ class BaseModel(pl.LightningModule):
             return trainer.predict(self, datamodule=datamodule)
         finally:
             self.train(was_training)
+            self._release_predict_data(trainer)
             self.n_predicts = 1
             self.h = self.horizon_backup
             self.predict_horizon = self.horizon_backup
@@ -2969,6 +3102,7 @@ class BaseModel(pl.LightningModule):
             method=method,
         )  # (n_series, n_paths, H)
 
+    @_restores_rng_state
     def decompose(
         self,
         dataset,
@@ -3008,7 +3142,10 @@ class BaseModel(pl.LightningModule):
                 **data_module_kwargs,
             )
             trainer = pl.Trainer(**self._inference_trainer_kwargs())
-            fcsts = trainer.predict(self, datamodule=datamodule)
+            try:
+                fcsts = trainer.predict(self, datamodule=datamodule)
+            finally:
+                self._release_predict_data(trainer)
             fcsts = torch.vstack(fcsts)
             return tensor_to_numpy(fcsts)
         finally:
@@ -3101,6 +3238,7 @@ class BaseModel(pl.LightningModule):
         y_hat_shape,
         recursive_step=0,
     ):
+        explainer_kwargs = self.explainer_config.get("explainer_kwargs") or {}
         add_dim = False
         if len(y_hat_shape) == 3:
             y_hat_shape = y_hat_shape + (1,)
@@ -3367,7 +3505,9 @@ class BaseModel(pl.LightningModule):
                             output_index=output_idx,
                         )
                     attributor = self.explainer_config["explainer"](forward_fn)
-                    attributions = attributor.attribute(input_batch)
+                    attributions = attributor.attribute(
+                        input_batch, **explainer_kwargs
+                    )
 
                     if self.MULTIVARIATE:
                         insample_explanations[:, i, j, k, :, :, 0] = attributions[0]
