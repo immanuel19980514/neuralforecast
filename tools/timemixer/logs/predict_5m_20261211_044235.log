@@ -1,0 +1,6 @@
+2026-12-11 12:42:35,400 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\predict_5m_20261211_044235.log
+2026-12-11 12:42:35,409 ERROR 预测失败: 5m
+Traceback (most recent call last):
+  File "C:\Projects\neuralforecast\timemixer\predict.py", line 126, in predict
+    raise ValueError(
+ValueError: 当前 config 与最近模型 2026-12-10 不兼容；修改 horizon、input_size、通道或模型结构后请先全量训练

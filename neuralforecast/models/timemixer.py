@@ -250,6 +250,69 @@ class PastDecomposableMixing(nn.Module):
         return out_list
 
 
+class SelectPool1d(nn.Module):
+    """按窗口做选择性聚合，用于 K 线等有明确语义的序列降采样。
+
+    输入形状为 (B, C, T)，输出形状为 (B, C, floor(T / kernel_size))，
+    与无 padding 的 AvgPool1d(kernel_size) 完全一致。
+
+    method 取值：
+        first: 窗口内第一个值（开盘）
+        last:  窗口内最后一个值（收盘）
+        max:   窗口内最大值（最高价）
+        min:   窗口内最小值（最低价）
+        sum:   窗口内求和（成交量）
+        mean:  窗口内均值（等价 avg）
+    """
+
+    _REDUCERS = {
+        "first": lambda windows: windows[..., 0],
+        "last": lambda windows: windows[..., -1],
+        "max": lambda windows: windows.max(dim=-1).values,
+        "min": lambda windows: windows.min(dim=-1).values,
+        "sum": lambda windows: windows.sum(dim=-1),
+        "mean": lambda windows: windows.mean(dim=-1),
+        "avg": lambda windows: windows.mean(dim=-1),
+    }
+
+    def __init__(self, kernel_size: int, method: str):
+        super().__init__()
+        method = str(method).lower()
+        if method not in self._REDUCERS:
+            raise ValueError(
+                f"未知的降采样方式 {method!r}，可选: {sorted(self._REDUCERS)}"
+            )
+        self.kernel_size = int(kernel_size)
+        self.method = method
+
+    def forward(self, x):
+        windows = x.unfold(-1, self.kernel_size, self.kernel_size)
+        return self._REDUCERS[self.method](windows)
+
+
+class ChannelWisePool1d(nn.Module):
+    """每个通道使用不同的聚集方式，methods 顺序需与通道顺序一致。"""
+
+    def __init__(self, kernel_size: int, methods):
+        super().__init__()
+        self.kernel_size = int(kernel_size)
+        self.methods = [str(method).lower() for method in methods]
+        self.pools = nn.ModuleList(
+            [SelectPool1d(self.kernel_size, method) for method in self.methods]
+        )
+
+    def forward(self, x):
+        if x.size(1) != len(self.pools):
+            raise ValueError(
+                f"down_sampling_method 配置了 {len(self.pools)} 个通道，"
+                f"但输入通道数为 {x.size(1)}"
+            )
+        return torch.cat(
+            [pool(x[:, index : index + 1]) for index, pool in enumerate(self.pools)],
+            dim=1,
+        )
+
+
 class TimeMixer(BaseModel):
     """TimeMixer
 
@@ -270,7 +333,10 @@ class TimeMixer(BaseModel):
         channel_independence (int): 0: channel dependence, 1: channel independence.
         down_sampling_layers (int): number of downsampling layers.
         down_sampling_window (int): size of downsampling window.
-        down_sampling_method (str): down sampling method [avg, max, conv].
+        down_sampling_method (str): down sampling method [avg, max, conv, last].
+            last 表示取每个窗口的最后一个值，适合 K 线等价格序列的降采样。
+            也可以传入列表，按通道顺序为每个通道指定 first/last/max/min/sum/mean，
+            例如 OHLCV 使用 ["last", "max", "min", "first", "sum"]。
         use_norm (bool): whether to normalize or not.
         decoder_input_size_multiplier (float): 0.5.
         loss (PyTorch module): instantiated train loss class from [losses collection](./losses.pytorch.html).
@@ -522,12 +588,18 @@ class TimeMixer(BaseModel):
             return (out1_list, out2_list)
 
     def __multi_scale_process_inputs(self, x_enc, x_mark_enc):
-        if self.down_sampling_method == "max":
+        if isinstance(self.down_sampling_method, (list, tuple)):
+            down_pool = ChannelWisePool1d(
+                self.down_sampling_window, self.down_sampling_method
+            )
+        elif self.down_sampling_method == "max":
             down_pool = torch.nn.MaxPool1d(
                 self.down_sampling_window, return_indices=False
             )
         elif self.down_sampling_method == "avg":
             down_pool = torch.nn.AvgPool1d(self.down_sampling_window)
+        elif self.down_sampling_method == "last":
+            down_pool = SelectPool1d(self.down_sampling_window, "last")
         elif self.down_sampling_method == "conv":
             padding = 1
             down_pool = nn.Conv1d(

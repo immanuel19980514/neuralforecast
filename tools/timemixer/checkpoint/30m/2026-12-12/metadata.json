@@ -1,0 +1,85 @@
+{
+  "version": "2026-12-12",
+  "mode": "weekly",
+  "parent_version": null,
+  "trained_at": "2026-12-12T05:25:25.030879+00:00",
+  "alias": "TimeMixer_30m",
+  "rows_per_channel": 5739,
+  "data_start": "2026-08-14T15:30:00+00:00",
+  "data_end": "2026-12-12T04:30:00+00:00",
+  "architecture": {
+    "pair": "BTC/USDT:USDT",
+    "timeframe": "30m",
+    "freq": "30min",
+    "horizon": 16,
+    "input_size": 80,
+    "down_sampling_window": 2,
+    "down_sampling_layers": 3,
+    "features": {
+      "target": "close",
+      "channels": {
+        "close": {
+          "transform": "log",
+          "down_sampling": "last"
+        }
+      },
+      "fracdiff": {
+        "d": 0.5,
+        "window": 128
+      },
+      "max_fill_bars": 3
+    },
+    "model": {
+      "d_model": 32,
+      "d_ff": 32,
+      "e_layers": 2,
+      "top_k": 5,
+      "dropout": 0.1,
+      "decomp_method": "moving_avg",
+      "moving_avg": 25,
+      "channel_independence": 0,
+      "down_sampling_method": "last",
+      "use_norm": true,
+      "scaler_type": "identity",
+      "learning_rate": 0.001,
+      "num_lr_decays": -1,
+      "early_stop_patience_steps": -1,
+      "val_check_steps": 50,
+      "batch_size": 8,
+      "random_seed": 1,
+      "direction_loss_weight": 0.1,
+      "direction_sharpness": 3.0,
+      "accelerator": "auto",
+      "devices": 1
+    }
+  },
+  "split": {
+    "train": {
+      "rows": 4591,
+      "ratio": 80.0,
+      "start": "2026-08-14T15:30:00+00:00",
+      "end": "2026-11-18T06:30:00+00:00"
+    },
+    "val": {
+      "rows": 574,
+      "ratio": 10.0,
+      "start": "2026-11-18T07:00:00+00:00",
+      "end": "2026-11-30T05:30:00+00:00"
+    },
+    "test": {
+      "rows": 574,
+      "ratio": 10.0,
+      "start": "2026-11-30T06:00:00+00:00",
+      "end": "2026-12-12T04:30:00+00:00"
+    },
+    "total": 5739
+  },
+  "timings": {
+    "读取K线": 8.298,
+    "特征工程": 0.003,
+    "模型准备": 0.048,
+    "训练": 95.16,
+    "保存checkpoint": 0.044,
+    "total": 103.553
+  }
+}

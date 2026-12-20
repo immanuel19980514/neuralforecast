@@ -1,0 +1,194 @@
+2026-12-19 16:42:58,434 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 16:42:58,435 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 16:42:58,436 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 16:42:58,543 INFO 15m 读取 K 线 1473 根（BTC_USDT_USDT-15m-futures.feather）
+2026-12-19 16:42:58,547 INFO --range 切分为 1 张图
+2026-12-19 16:42:58,551 INFO 叠加 30m 的 rank=1 波浪 6 条
+2026-12-19 16:42:59,891 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\15m_202612140000-202612180815_top0.png
+2026-12-19 16:42:59,891 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\15m_202612140000-202612180815_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}
+2026-12-19 16:43:08,298 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 16:43:08,299 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 16:43:08,299 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 16:43:08,327 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 16:43:08,329 INFO --range 切分为 1 张图
+2026-12-19 16:43:08,334 WARNING 30m 没有更粗的周期，--params up 不叠加
+2026-12-19 16:43:09,605 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top0.png
+2026-12-19 16:43:09,605 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}
+2026-12-19 16:43:38,363 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 16:43:38,364 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 16:43:38,365 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 16:43:38,384 INFO 15m 读取 K 线 1473 根（BTC_USDT_USDT-15m-futures.feather）
+2026-12-19 16:43:38,386 INFO --range 切分为 1 张图
+2026-12-19 16:43:39,572 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\15m_202612140000-202612180815_top0.png
+2026-12-19 16:43:39,572 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\15m_202612140000-202612180815_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 16:43:44,950 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 16:43:44,951 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 16:43:44,951 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 16:43:44,981 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 16:43:44,985 INFO --range 切分为 1 张图
+2026-12-19 16:43:46,234 ERROR 运行失败: [Errno 22] Invalid argument: 'C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top1.png'
+2026-12-19 16:43:46,234 ERROR 运行失败
+Traceback (most recent call last):
+  File "C:\Projects\neuralforecast\tools\wave\wavetools.py", line 97, in run
+    detail["figures"] = chart.render(
+                        ^^^^^^^^^^^^^
+  File "C:\Projects\neuralforecast\tools\wave\chart.py", line 848, in render
+    _draw_figure(conn, source, config, timeframe, chosen, frame, window_start, window_end,
+  File "C:\Projects\neuralforecast\tools\wave\chart.py", line 670, in _draw_figure
+    _save(figure, axes, times, path, title, palette)
+  File "C:\Projects\neuralforecast\tools\wave\chart.py", line 615, in _save
+    figure.savefig(path, dpi=DPI, facecolor=palette["figure"])
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\figure.py", line 3515, in savefig
+    self.canvas.print_figure(fname, **kwargs)
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\backend_bases.py", line 2289, in print_figure
+    result = print_method(
+             ^^^^^^^^^^^^^
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\backend_bases.py", line 2146, in <lambda>
+    print_method = functools.wraps(meth)(lambda *args, **kwargs: meth(
+                                                                 ^^^^^
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\backends\backend_agg.py", line 537, in print_png
+    self._print_pil(filename_or_obj, "png", pil_kwargs, metadata)
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\backends\backend_agg.py", line 486, in _print_pil
+    mpl.image.imsave(
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\matplotlib\image.py", line 1729, in imsave
+    image.save(fname, **pil_kwargs)
+  File "C:\Users\lionger\miniconda3\envs\neuralforecast\Lib\site-packages\PIL\Image.py", line 2707, in save
+    fp = builtins.open(filename, "w+b")
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 22] Invalid argument: 'C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top1.png'
+2026-12-19 16:44:05,769 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 16:44:05,769 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 16:44:05,770 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 16:44:05,791 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 16:44:05,794 INFO --range 切分为 1 张图
+2026-12-19 16:44:07,053 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top0.png
+2026-12-19 16:44:07,053 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:04:25,340 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:04:25,341 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:04:25,341 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:04:25,459 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 17:04:25,462 INFO --range 切分为 1 张图
+2026-12-19 17:04:26,770 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top1.png
+2026-12-19 17:04:26,771 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top1.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:17:03,481 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:17:03,482 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:17:03,482 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:17:03,579 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 17:17:03,582 INFO --range 切分为 1 张图
+2026-12-19 17:17:04,930 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top0.png
+2026-12-19 17:17:04,932 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:19:49,116 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:19:49,117 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:19:49,117 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:19:49,156 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 17:19:49,158 INFO --range 切分为 1 张图
+2026-12-19 17:19:49,163 INFO 5m_202612162255-202612180815_top0.png 已存在，跳过（--params 加 delete 可重建）
+2026-12-19 17:19:49,163 INFO 运行完成: {"figures": [], "params": ["label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:20:02,519 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:20:02,520 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:20:02,520 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:20:02,559 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 17:20:02,562 INFO --range 切分为 1 张图
+2026-12-19 17:20:03,817 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top0.png
+2026-12-19 17:20:03,818 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top0.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:20:18,098 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:20:18,098 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:20:18,099 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:20:18,137 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 17:20:18,139 INFO --range 切分为 1 张图
+2026-12-19 17:20:19,411 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top0.png
+2026-12-19 17:20:19,411 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top0.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:53:40,598 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:53:40,599 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:53:40,599 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:53:40,701 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 17:53:40,704 INFO --range 切分为 1 张图
+2026-12-19 17:53:41,962 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top1.png
+2026-12-19 17:53:41,962 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top1.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 17:58:54,334 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 17:58:54,335 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 17:58:54,335 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 17:58:54,431 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 17:58:54,433 INFO --range 切分为 1 张图
+2026-12-19 17:58:54,442 WARNING 30m 没有更粗的周期，--params up 不叠加
+2026-12-19 17:58:55,814 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top0.png
+2026-12-19 17:58:55,815 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}
+2026-12-19 18:12:41,547 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 18:12:41,548 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 18:12:41,548 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 18:12:41,594 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 18:12:41,597 INFO --range 切分为 1 张图
+2026-12-19 18:12:42,919 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top0.png
+2026-12-19 18:12:42,921 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top0.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 19:54:56,134 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 19:54:56,137 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 19:54:56,137 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 19:54:56,234 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 19:54:56,236 INFO --range 切分为 1 张图
+2026-12-19 19:54:57,380 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612010000-202612090800_top1.png
+2026-12-19 19:54:57,381 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612010000-202612090800_top1.png"], "params": ["label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 19:55:35,107 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 19:55:35,107 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 19:55:35,107 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 19:55:35,143 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 19:55:35,145 INFO --range 切分为 1 张图
+2026-12-19 19:55:35,149 INFO 30m_202612100000-202612180800_top0.png 已存在，跳过（--params 加 delete 可重建）
+2026-12-19 19:55:35,149 INFO 运行完成: {"figures": [], "params": ["label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 19:55:39,692 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 19:55:39,692 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 19:55:39,692 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 19:55:39,726 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 19:55:39,728 INFO --range 切分为 1 张图
+2026-12-19 19:55:39,732 INFO 30m_202612100000-202612180800_top0.png 已存在，跳过（--params 加 delete 可重建）
+2026-12-19 19:55:39,732 INFO 运行完成: {"figures": [], "params": ["label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 19:55:44,627 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 19:55:44,627 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 19:55:44,627 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 19:55:44,661 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 19:55:44,662 INFO --range 切分为 1 张图
+2026-12-19 19:55:45,886 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top0.png
+2026-12-19 19:55:45,886 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top0.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 20:07:03,656 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 20:07:03,657 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 20:07:03,657 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 20:07:03,740 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 20:07:03,743 INFO --range 切分为 1 张图
+2026-12-19 20:07:03,748 WARNING 30m 没有更粗的周期，--params up 不叠加
+2026-12-19 20:07:05,204 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top1.png
+2026-12-19 20:07:06,615 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top2.png
+2026-12-19 20:07:08,024 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top3.png
+2026-12-19 20:07:08,025 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top1.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top2.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top3.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}
+2026-12-19 20:12:44,758 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 20:12:44,759 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 20:12:44,761 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 20:12:44,788 INFO 15m 读取 K 线 1473 根（BTC_USDT_USDT-15m-futures.feather）
+2026-12-19 20:12:44,790 INFO --range 切分为 1 张图
+2026-12-19 20:12:44,797 INFO 叠加 30m 的 rank=1 波浪 21 条
+2026-12-19 20:12:46,282 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\15m_202612140000-202612180815_top1.png
+2026-12-19 20:12:47,777 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\15m_202612140000-202612180815_top2.png
+2026-12-19 20:12:49,285 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\15m_202612140000-202612180815_top3.png
+2026-12-19 20:12:49,286 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\15m_202612140000-202612180815_top1.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\15m_202612140000-202612180815_top2.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\15m_202612140000-202612180815_top3.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}
+2026-12-19 20:47:36,902 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 20:47:36,903 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 20:47:36,903 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 20:47:37,010 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 20:47:37,013 INFO --range 切分为 1 张图
+2026-12-19 20:47:38,256 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\30m_202612100000-202612180800_top1.png
+2026-12-19 20:47:38,257 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\30m_202612100000-202612180800_top1.png"], "params": ["delete", "label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 20:56:07,621 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 20:56:07,621 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 20:56:07,621 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 20:56:07,651 INFO 30m 读取 K 线 6160 根（BTC_USDT_USDT-30m-futures.feather）
+2026-12-19 20:56:07,653 INFO 未给 --range，默认取 30m 最近 400 根 K 线
+2026-12-19 20:56:07,656 INFO 30m_202612100000-202612180800_top1.png 已存在，跳过（--params 加 delete 可重建）
+2026-12-19 20:56:07,657 INFO 运行完成: {"figures": [], "params": ["label", "name", "pattern", "rect", "zigzag"]}
+2026-12-19 21:15:10,765 INFO 日志文件: C:\Projects\neuralforecast\tools\wave\logs\wavetools_20261219.log
+2026-12-19 21:15:10,765 INFO 波浪数据库: C:\Projects\neuralforecast\tools\wave\db\wave.sqlite
+2026-12-19 21:15:10,765 INFO 枢轴数据库: C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite
+2026-12-19 21:15:10,864 INFO 5m 读取 K 线 31203 根（BTC_USDT_USDT-5m-futures.feather）
+2026-12-19 21:15:10,867 INFO --range 切分为 1 张图
+2026-12-19 21:15:10,875 INFO 叠加 15m 的 rank=1 波浪 90 条
+2026-12-19 21:15:12,387 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top1.png
+2026-12-19 21:15:13,877 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top2.png
+2026-12-19 21:15:15,487 INFO 波浪图已写入 C:\Projects\neuralforecast\tools\wave\figure\5m_202612162255-202612180815_top3.png
+2026-12-19 21:15:15,488 INFO 运行完成: {"figures": ["C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top1.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top2.png", "C:\\Projects\\neuralforecast\\tools\\wave\\figure\\5m_202612162255-202612180815_top3.png"], "params": ["child", "delete", "label", "name", "pattern", "rect", "up", "zigzag"]}

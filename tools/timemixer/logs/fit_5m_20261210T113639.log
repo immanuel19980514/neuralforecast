@@ -1,0 +1,7 @@
+2026-12-10 19:36:39,800 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_5m_20261210T113639.log
+2026-12-10 19:36:39,825 WARNING 5m 最后一根为 2026-12-03 09:35:00+00:00，预期至少为 2026-12-10 11:30:00+00:00
+2026-12-10 19:36:39,826 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 5m --days 120 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-10 19:36:47,450 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-5m-futures.feather: 28939 根，最后收盘K线开盘时间 2026-12-10 11:30:00+00:00
+2026-12-10 19:36:47,461 WARNING 没有可用 checkpoint，每日任务自动改为全量训练
+2026-12-10 19:36:47,500 INFO 开始训练: mode=full horizon=48 input_size=288 scales=['5m', '30m', '3h'] channels=['open', 'high', 'low', 'close', 'volume'] rows={'BTC_USDT_USDT_close': 28812, 'BTC_USDT_USDT_high': 28812, 'BTC_USDT_USDT_low': 28812, 'BTC_USDT_USDT_open': 28812, 'BTC_USDT_USDT_volume': 28812}
+2026-12-10 19:37:44,602 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\5m\2026-12-10

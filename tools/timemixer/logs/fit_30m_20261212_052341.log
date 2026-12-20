@@ -1,0 +1,19 @@
+2026-12-12 13:23:41,480 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_30m_20261212_052341.log
+2026-12-12 13:23:41,505 WARNING 30m 最后一根为 2026-12-11 04:00:00+00:00，预期至少为 2026-12-12 04:30:00+00:00
+2026-12-12 13:23:41,507 INFO 30m 需要约 3000 根K线，换算为 64 天
+2026-12-12 13:23:41,512 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 30m --days 64 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-12 13:23:49,778 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-30m-futures.feather: 5866 根，最后收盘K线开盘时间 2026-12-12 04:30:00+00:00
+2026-12-12 13:23:49,778 INFO 耗时 读取K线                 8.30 秒（累计 8.30 秒）
+2026-12-12 13:23:49,781 INFO 耗时 特征工程                 0.00 秒（累计 8.30 秒）
+2026-12-12 13:23:49,829 INFO 耗时 模型准备                 0.05 秒（累计 8.35 秒）
+2026-12-12 13:23:49,834 INFO 开始训练: mode=weekly horizon=16 input_size=80 scales=['30m', '1h', '2h', '4h'] channels=['close'] rows={'BTC_USDT_USDT_close': 5165}
+2026-12-12 13:23:49,835 INFO 数据划分(每序列): 总数=5739 训练=4591(80.00%) 验证=574(10.00%) 测试=574(10.00%)
+2026-12-12 13:23:49,838 INFO 训练集: 4591 行 2026-08-14T15:30:00+00:00 -> 2026-11-18T06:30:00+00:00
+2026-12-12 13:23:49,838 INFO 验证集: 574 行 2026-11-18T07:00:00+00:00 -> 2026-11-30T05:30:00+00:00
+2026-12-12 13:23:49,838 INFO 测试集: 574 行 2026-11-30T06:00:00+00:00 -> 2026-12-12T04:30:00+00:00
+2026-12-12 13:23:49,839 INFO 训练窗口: 每序列 4511 个，合计 4511 个；batch_size=8（每批序列数），windows_batch_size=24（每步窗口数）
+2026-12-12 13:23:49,839 INFO steps_per_epoch=ceil(4511/24)=188，epochs=max_steps/steps_per_epoch=2000/188≈10.64
+2026-12-12 13:25:24,989 INFO 耗时 训练                  95.16 秒（累计 103.51 秒）
+2026-12-12 13:25:25,032 INFO 耗时 保存checkpoint         0.04 秒（累计 103.55 秒）
+2026-12-12 13:25:25,033 INFO 耗时 总计                 103.55 秒
+2026-12-12 13:25:25,046 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\30m\2026-12-12

@@ -1,0 +1,85 @@
+{
+  "version": "2026-12-12",
+  "mode": "weekly",
+  "parent_version": null,
+  "trained_at": "2026-12-12T05:19:58.049996+00:00",
+  "alias": "TimeMixer_4h",
+  "rows_per_channel": 3882,
+  "data_start": "2025-03-05T04:00:00+00:00",
+  "data_end": "2026-12-12T00:00:00+00:00",
+  "architecture": {
+    "pair": "BTC/USDT:USDT",
+    "timeframe": "4h",
+    "freq": "4h",
+    "horizon": 12,
+    "input_size": 84,
+    "down_sampling_window": 6,
+    "down_sampling_layers": 1,
+    "features": {
+      "target": "close",
+      "channels": {
+        "close": {
+          "transform": "log",
+          "down_sampling": "last"
+        }
+      },
+      "fracdiff": {
+        "d": 0.5,
+        "window": 128
+      },
+      "max_fill_bars": 3
+    },
+    "model": {
+      "d_model": 32,
+      "d_ff": 32,
+      "e_layers": 2,
+      "top_k": 5,
+      "dropout": 0.1,
+      "decomp_method": "moving_avg",
+      "moving_avg": 25,
+      "channel_independence": 0,
+      "down_sampling_method": "last",
+      "use_norm": true,
+      "scaler_type": "identity",
+      "learning_rate": 0.001,
+      "num_lr_decays": -1,
+      "early_stop_patience_steps": -1,
+      "val_check_steps": 50,
+      "batch_size": 8,
+      "random_seed": 1,
+      "direction_loss_weight": 0.1,
+      "direction_sharpness": 3.0,
+      "accelerator": "auto",
+      "devices": 1
+    }
+  },
+  "split": {
+    "train": {
+      "rows": 3106,
+      "ratio": 80.01,
+      "start": "2025-03-05T04:00:00+00:00",
+      "end": "2026-08-04T16:00:00+00:00"
+    },
+    "val": {
+      "rows": 388,
+      "ratio": 9.99,
+      "start": "2026-08-04T20:00:00+00:00",
+      "end": "2026-10-08T08:00:00+00:00"
+    },
+    "test": {
+      "rows": 388,
+      "ratio": 9.99,
+      "start": "2026-10-08T12:00:00+00:00",
+      "end": "2026-12-12T00:00:00+00:00"
+    },
+    "total": 3882
+  },
+  "timings": {
+    "读取K线": 0.041,
+    "特征工程": 0.002,
+    "模型准备": 0.08,
+    "训练": 25.824,
+    "保存checkpoint": 0.048,
+    "total": 25.995
+  }
+}

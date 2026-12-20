@@ -1,0 +1,4 @@
+2026-12-10 19:24:12,033 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_4h_20261210T112412.log
+2026-12-10 19:24:12,101 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-4h-futures.feather: 722 根，最后收盘K线开盘时间 2026-12-10 04:00:00+00:00
+2026-12-10 19:24:12,207 INFO 开始训练: mode=weekly horizon=1 input_size=180 scales=['4h', '1d', '6d'] channels=['open', 'high', 'low', 'close', 'volume'] rows={'BTC_USDT_USDT_close': 595, 'BTC_USDT_USDT_high': 595, 'BTC_USDT_USDT_low': 595, 'BTC_USDT_USDT_open': 595, 'BTC_USDT_USDT_volume': 595}
+2026-12-10 19:24:53,422 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\4h\2026-12-10

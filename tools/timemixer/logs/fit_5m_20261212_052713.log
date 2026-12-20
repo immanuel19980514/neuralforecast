@@ -1,0 +1,19 @@
+2026-12-12 13:27:13,582 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_5m_20261212_052713.log
+2026-12-12 13:27:27,807 WARNING 5m 最后一根为 2026-12-11 04:35:00+00:00，预期至少为 2026-12-12 05:20:00+00:00
+2026-12-12 13:27:27,807 INFO 5m 需要约 2000 根K线，换算为 8 天
+2026-12-12 13:27:27,812 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 5m --days 8 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-12 13:27:33,133 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-5m-futures.feather: 29441 根，最后收盘K线开盘时间 2026-12-12 05:20:00+00:00
+2026-12-12 13:27:33,134 INFO 耗时 读取K线                 5.36 秒（累计 5.36 秒）
+2026-12-12 13:27:33,138 INFO 耗时 特征工程                 0.00 秒（累计 5.37 秒）
+2026-12-12 13:27:33,177 INFO 耗时 模型准备                 0.04 秒（累计 5.41 秒）
+2026-12-12 13:27:33,188 INFO 开始训练: mode=weekly horizon=72 input_size=288 scales=['5m', '30m', '3h'] channels=['close'] rows={'BTC_USDT_USDT_close': 26383}
+2026-12-12 13:27:33,188 INFO 数据划分(每序列): 总数=29314 训练=23452(80.00%) 验证=2931(10.00%) 测试=2931(10.00%)
+2026-12-12 13:27:33,188 INFO 训练集: 23452 行 2026-09-01T10:35:00+00:00 -> 2026-11-21T20:50:00+00:00
+2026-12-12 13:27:33,189 INFO 验证集: 2931 行 2026-11-21T20:55:00+00:00 -> 2026-12-02T01:05:00+00:00
+2026-12-12 13:27:33,189 INFO 测试集: 2931 行 2026-12-02T01:10:00+00:00 -> 2026-12-12T05:20:00+00:00
+2026-12-12 13:27:33,190 INFO 训练窗口: 每序列 23164 个，合计 23164 个；batch_size=8（每批序列数），windows_batch_size=32（每步窗口数）
+2026-12-12 13:27:33,190 INFO steps_per_epoch=ceil(23164/32)=724，epochs=max_steps/steps_per_epoch=3000/724≈4.14
+2026-12-12 13:31:39,355 INFO 耗时 训练                 246.18 秒（累计 251.59 秒）
+2026-12-12 13:31:39,404 INFO 耗时 保存checkpoint         0.05 秒（累计 251.63 秒）
+2026-12-12 13:31:39,404 INFO 耗时 总计                 251.63 秒
+2026-12-12 13:31:39,417 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\5m\2026-12-12

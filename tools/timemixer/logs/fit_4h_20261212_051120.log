@@ -1,0 +1,25 @@
+2026-12-12 13:11:20,006 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_4h_20261212_051120.log
+2026-12-12 13:11:20,048 WARNING 4h 最后一根为 2026-12-11 04:00:00+00:00，预期至少为 2026-12-12 00:00:00+00:00
+2026-12-12 13:11:20,048 WARNING 4h 历史仅 728 根，少于 download_bars=4000，需要补齐历史
+2026-12-12 13:11:20,050 INFO 4h 需要约 4000 根K线，换算为 668 天
+2026-12-12 13:11:20,052 INFO 本地仅 728 根，少于目标 4000 根，追加 --prepend 补齐历史
+2026-12-12 13:11:20,053 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 4h --days 668 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data --prepend
+2026-12-12 13:11:32,231 WARNING 4h 最后一根为 2026-12-11 00:00:00+00:00，预期至少为 2026-12-12 00:00:00+00:00
+2026-12-12 13:11:32,231 INFO 4h 需要约 4000 根K线，换算为 668 天
+2026-12-12 13:11:32,234 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 4h --days 668 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-12 13:11:37,390 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-4h-futures.feather: 4009 根，最后收盘K线开盘时间 2026-12-12 00:00:00+00:00
+2026-12-12 13:11:37,390 INFO 耗时 读取K线                17.38 秒（累计 17.38 秒）
+2026-12-12 13:11:37,394 INFO 耗时 特征工程                 0.00 秒（累计 17.39 秒）
+2026-12-12 13:11:37,411 INFO 加载 2026-12-11 的权重进行每日增量微调
+2026-12-12 13:11:37,560 INFO 耗时 模型准备                 0.17 秒（累计 17.55 秒）
+2026-12-12 13:11:37,566 INFO 开始训练: mode=daily horizon=12 input_size=84 scales=['4h', '1d'] channels=['close'] rows={'BTC_USDT_USDT_close': 3494}
+2026-12-12 13:11:37,566 INFO 数据划分(每序列): 总数=3882 训练=3106(80.01%) 验证=388(9.99%) 测试=388(9.99%)
+2026-12-12 13:11:37,569 INFO 训练集: 3106 行 2025-03-05T04:00:00+00:00 -> 2026-08-04T16:00:00+00:00
+2026-12-12 13:11:37,569 INFO 验证集: 388 行 2026-08-04T20:00:00+00:00 -> 2026-10-08T08:00:00+00:00
+2026-12-12 13:11:37,570 INFO 测试集: 388 行 2026-10-08T12:00:00+00:00 -> 2026-12-12T00:00:00+00:00
+2026-12-12 13:11:37,570 INFO 训练窗口: 每序列 3022 个，合计 3022 个；batch_size=8（每批序列数），windows_batch_size=16（每步窗口数）
+2026-12-12 13:11:37,570 INFO steps_per_epoch=ceil(3022/16)=189，epochs=max_steps/steps_per_epoch=100/189≈0.53
+2026-12-12 13:11:40,262 INFO 耗时 训练                   2.70 秒（累计 20.26 秒）
+2026-12-12 13:11:40,296 INFO 耗时 保存checkpoint         0.03 秒（累计 20.29 秒）
+2026-12-12 13:11:40,297 INFO 耗时 总计                  20.29 秒
+2026-12-12 13:11:40,309 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\4h\2026-12-12

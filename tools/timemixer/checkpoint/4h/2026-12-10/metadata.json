@@ -1,0 +1,70 @@
+{
+  "version": "2026-12-10",
+  "mode": "weekly",
+  "parent_version": null,
+  "trained_at": "2026-12-10T11:24:53.419267+00:00",
+  "alias": "TimeMixer_4h",
+  "rows_per_channel": 595,
+  "data_start": "2026-09-02T04:00:00+00:00",
+  "data_end": "2026-12-10T04:00:00+00:00",
+  "architecture": {
+    "pair": "BTC/USDT:USDT",
+    "timeframe": "4h",
+    "freq": "4h",
+    "horizon": 1,
+    "input_size": 180,
+    "down_sampling_window": 6,
+    "down_sampling_layers": 2,
+    "features": {
+      "target": "close",
+      "channels": {
+        "open": {
+          "transform": "log"
+        },
+        "high": {
+          "transform": "log"
+        },
+        "low": {
+          "transform": "log"
+        },
+        "close": {
+          "transform": "log"
+        },
+        "volume": {
+          "transform": "log1p",
+          "fill": "zero"
+        }
+      },
+      "fracdiff": {
+        "d": 0.5,
+        "window": 128
+      },
+      "max_fill_bars": 3
+    },
+    "model": {
+      "d_model": 32,
+      "d_ff": 32,
+      "e_layers": 2,
+      "top_k": 5,
+      "dropout": 0.1,
+      "decomp_method": "moving_avg",
+      "moving_avg": 25,
+      "channel_independence": 0,
+      "down_sampling_method": "avg",
+      "use_norm": true,
+      "scaler_type": "identity",
+      "learning_rate": 0.001,
+      "num_lr_decays": -1,
+      "early_stop_patience_steps": -1,
+      "val_check_steps": 50,
+      "batch_size": 8,
+      "windows_batch_size": 64,
+      "inference_windows_batch_size": 128,
+      "random_seed": 1,
+      "direction_loss_weight": 0.1,
+      "direction_sharpness": 3.0,
+      "accelerator": "auto",
+      "devices": 1
+    }
+  }
+}

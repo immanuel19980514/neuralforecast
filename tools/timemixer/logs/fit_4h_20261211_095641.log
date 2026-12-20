@@ -1,0 +1,20 @@
+2026-12-11 17:56:41,387 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_4h_20261211_095641.log
+2026-12-11 17:56:41,410 WARNING 4h 最后一根为 2026-12-11 00:00:00+00:00，预期至少为 2026-12-11 04:00:00+00:00
+2026-12-11 17:56:41,411 INFO 4h 需要约 4000 根K线，换算为 668 天
+2026-12-11 17:56:41,411 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 4h --days 668 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-11 17:56:48,786 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-4h-futures.feather: 728 根，最后收盘K线开盘时间 2026-12-11 04:00:00+00:00
+2026-12-11 17:56:48,786 INFO 耗时 读取K线                 7.40 秒（累计 7.40 秒）
+2026-12-11 17:56:48,790 INFO 耗时 特征工程                 0.00 秒（累计 7.40 秒）
+2026-12-11 17:56:48,805 WARNING 配置与最近 checkpoint 不兼容，自动改为全量重训
+2026-12-11 17:56:48,836 INFO 耗时 模型准备                 0.05 秒（累计 7.45 秒）
+2026-12-11 17:56:48,841 INFO 开始训练: mode=full horizon=12 input_size=84 scales=['4h', '1d'] channels=['open', 'high', 'low', 'close', 'volume'] rows={'BTC_USDT_USDT_close': 541, 'BTC_USDT_USDT_high': 541, 'BTC_USDT_USDT_low': 541, 'BTC_USDT_USDT_open': 541, 'BTC_USDT_USDT_volume': 541}
+2026-12-11 17:56:48,841 INFO 数据划分(每序列): 总数=601 训练=481(80.03%) 验证=60(9.98%) 测试=60(9.98%)
+2026-12-11 17:56:48,845 INFO 训练集: 481 行 2026-09-02T04:00:00+00:00 -> 2026-11-21T04:00:00+00:00
+2026-12-11 17:56:48,845 INFO 验证集: 60 行 2026-11-21T08:00:00+00:00 -> 2026-12-01T04:00:00+00:00
+2026-12-11 17:56:48,845 INFO 测试集: 60 行 2026-12-01T08:00:00+00:00 -> 2026-12-11T04:00:00+00:00
+2026-12-11 17:56:48,845 INFO 训练窗口: 每序列 397 个，合计 1985 个；batch_size=8（每批序列数），windows_batch_size=16（每步窗口数）
+2026-12-11 17:56:48,846 INFO steps_per_epoch=ceil(1985/16)=125，epochs=max_steps/steps_per_epoch=1000/125≈8.00
+2026-12-11 17:57:12,255 INFO 耗时 训练                  23.42 秒（累计 30.87 秒）
+2026-12-11 17:57:12,280 INFO 耗时 保存checkpoint         0.03 秒（累计 30.89 秒）
+2026-12-11 17:57:12,280 INFO 耗时 总计                  30.89 秒
+2026-12-11 17:57:12,292 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\4h\2026-12-11

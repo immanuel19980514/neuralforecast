@@ -1,0 +1,15 @@
+2026-12-10 19:39:03,299 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\predict_30m_20261210T113903.log
+2026-12-10 19:39:03,326 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-30m-futures.feather: 5783 根，最后收盘K线开盘时间 2026-12-10 11:00:00+00:00
+2026-12-10 19:39:03,331 INFO 加载模型版本 2026-12-10: C:\Projects\neuralforecast\timemixer\checkpoint\30m\2026-12-10\model
+2026-12-10 19:39:03,775 INFO 预测已写入 SQLite: C:\Projects\neuralforecast\timemixer\result.sqlite
+2026-12-10 19:39:03,775 INFO 预测图: C:\Projects\neuralforecast\timemixer\figure\30m_20261210T110000.png
+2026-12-10 19:39:03,780 INFO 预测结果:
+                       ds  predicted_close
+2026-12-10 11:30:00+00:00     48230.479195
+2026-12-10 12:00:00+00:00     48240.727162
+2026-12-10 12:30:00+00:00     48286.790905
+2026-12-10 13:00:00+00:00     48368.248267
+2026-12-10 13:30:00+00:00     48339.766081
+2026-12-10 14:00:00+00:00     48297.703439
+2026-12-10 14:30:00+00:00     48329.115286
+2026-12-10 15:00:00+00:00     48341.354842

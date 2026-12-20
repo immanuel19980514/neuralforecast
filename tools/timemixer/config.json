@@ -1,0 +1,119 @@
+{
+  "pair": "BTC/USDT:USDT",
+  "freqtrade": {
+    "workdir": "C:/Projects/freqtrade",
+    "userdir": "C:/Projects/freqtrade/user_data",    
+    "config": "C:/Projects/freqtrade/user_data/config_kronos.json",
+    "data_dir": "C:/Projects/freqtrade/user_data/data/binance/futures",
+    "command": [
+      "C:/Users/lionger/miniconda3/envs/freqtrade/python.exe",
+      "-m",
+      "freqtrade"
+    ],
+    "exchange": "binance",
+    "trading_mode": "futures",
+    "download_if_stale": true,
+    "download_erase": false //如果某天发现数据中间缺段、`clean_bars` 报`超过 max_fill_bars` ，把`download_erase` 设为`true` 重跑一次
+  },
+  "paths": {
+    "checkpoint_dir": "checkpoint",
+    "logs_dir": "logs",
+    "figure_dir": "figure",
+    "database": "db/result.sqlite"
+  },
+  "logging": {
+    "level": "INFO"
+  },
+  "features": {
+    "target": "close",
+    "channels": {
+      //"open": { "transform": "log", "down_sampling": "first" },
+      //"high": { "transform": "log", "down_sampling": "max" },
+      //"low": { "transform": "log", "down_sampling": "min" },
+      "close": { "transform": "log", "down_sampling": "last" }
+      //"volume": { "transform": "log1p", "fill": "zero", "down_sampling": "sum" }
+    },
+    "fracdiff": { "d": 0.5, "window": 128 },
+    "max_fill_bars": 3
+  },
+  "model": {
+    "d_model": 32,
+    "d_ff": 32,
+    "e_layers": 2,
+    "top_k": 5,
+    "dropout": 0.1,
+    "decomp_method": "moving_avg",
+    "moving_avg": 25,
+    "channel_independence": 0,
+    "down_sampling_method": "last",
+    "use_norm": true,
+    "scaler_type": "identity",
+    "learning_rate": 0.001,
+    "num_lr_decays": -1,
+    "early_stop_patience_steps": -1,
+    "val_check_steps": 50,
+    "batch_size": 8,    
+    "random_seed": 1,
+    "direction_loss_weight": 0.1,
+    "direction_sharpness": 3.0,
+    "accelerator": "auto",
+    "devices": 1
+  },
+  "training": {
+    "daily_max_steps": 100,
+    "daily_learning_rate": 0.0001,
+    "daily_rows": { "5m": 12000, "30m": 8000, "4h": 4000 },
+    "weekly_weekday": 0,
+    "split_ratio": { "train": 0.8, "val": 0.1, "test": 0.1 }  // 训练/验证/测试划分
+  },
+  "prediction": {
+    "history_bars": 200
+  },
+  "reconcile": {
+    "enabled": true,
+    "base_timeframe": "5m",
+    "levels": ["30m", "4h"],
+    "method": "mint_shrink",
+    "insample_obs": 500,
+    "max_age_minutes": { "30m": 120, "4h": 600 },
+    "metrics": ["MAE", "MSE", "RMSE", "MAPE"] // 评估指标,4种 "MAE", "MSE", "RMSE", "MAPE"
+  },
+  "timeframes": {
+    "5m": {
+      "freq": "5min",
+      "horizon": 72,
+      "input_size": 288,
+      "download_bars": 2000,
+      "windows_batch_size": 32,
+      "inference_windows_batch_size": 64,
+      "max_steps": 3000,
+      "down_sampling_window": 6,
+      "down_sampling_layers": 2,
+      "scale_labels": ["5m", "30m", "3h"]
+    },
+    "30m": {
+      "freq": "30min",
+      "horizon": 16,
+      "input_size": 80, //5x 最佳4~6倍
+      "download_bars": 3000,
+      "windows_batch_size": 24,
+      "inference_windows_batch_size": 48,
+      "max_steps": 2000,
+      "down_sampling_window": 2,
+      "down_sampling_layers": 3,
+      "scale_labels": ["30m", "1h", "2h", "4h"]
+    },
+    "4h": {
+      "freq": "4h",
+      "horizon": 12,
+      "input_size": 84, //60 or 72  5x or 6x 最佳5~8倍  7倍，14天跨2周
+      "download_bars": 4000,
+      "windows_batch_size": 16,
+      "inference_windows_batch_size": 32,
+      "max_steps": 1000,
+      "down_sampling_window": 6,
+      "down_sampling_layers": 1,
+      "scale_labels": ["4h", "1d"]
+    }
+  }
+}

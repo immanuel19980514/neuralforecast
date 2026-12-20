@@ -1,0 +1,20 @@
+2026-12-13 19:49:25,681 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_30m_20261213_114925.log
+2026-12-13 19:49:25,718 WARNING 30m 最后一根为 2026-12-12 05:00:00+00:00，预期至少为 2026-12-13 11:00:00+00:00
+2026-12-13 19:49:25,719 INFO 30m 需要约 3000 根K线，换算为 64 天
+2026-12-13 19:49:25,721 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 30m --days 64 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-13 19:49:31,177 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-30m-futures.feather: 5927 根，最后收盘K线开盘时间 2026-12-13 11:00:00+00:00
+2026-12-13 19:49:31,178 INFO 耗时 读取K线                 5.50 秒（累计 5.50 秒）
+2026-12-13 19:49:31,179 INFO 耗时 特征工程                 0.00 秒（累计 5.50 秒）
+2026-12-13 19:49:31,186 INFO 加载 2026-12-12 的权重进行每日增量微调
+2026-12-13 19:49:31,238 INFO 耗时 模型准备                 0.06 秒（累计 5.56 秒）
+2026-12-13 19:49:31,243 INFO 开始训练: mode=daily horizon=16 input_size=80 scales=['30m', '1h', '2h', '4h'] channels=['close'] rows={'BTC_USDT_USDT_close': 5220}
+2026-12-13 19:49:31,243 INFO 数据划分(每序列): 总数=5800 训练=4640(80.00%) 验证=580(10.00%) 测试=580(10.00%)
+2026-12-13 19:49:31,244 INFO 训练集: 4640 行 2026-08-14T15:30:00+00:00 -> 2026-11-19T07:00:00+00:00
+2026-12-13 19:49:31,244 INFO 验证集: 580 行 2026-11-19T07:30:00+00:00 -> 2026-12-01T09:00:00+00:00
+2026-12-13 19:49:31,244 INFO 测试集: 580 行 2026-12-01T09:30:00+00:00 -> 2026-12-13T11:00:00+00:00
+2026-12-13 19:49:31,244 INFO 训练窗口: 每序列 4560 个，合计 4560 个；batch_size=8（每批序列数），windows_batch_size=24（每步窗口数）
+2026-12-13 19:49:31,244 INFO steps_per_epoch=ceil(4560/24)=190，epochs=max_steps/steps_per_epoch=100/190≈0.53
+2026-12-13 19:49:36,462 INFO 耗时 训练                   5.22 秒（累计 10.78 秒）
+2026-12-13 19:49:36,486 INFO 耗时 保存checkpoint         0.02 秒（累计 10.81 秒）
+2026-12-13 19:49:36,488 INFO 耗时 总计                  10.81 秒
+2026-12-13 19:49:36,504 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\30m\2026-12-13

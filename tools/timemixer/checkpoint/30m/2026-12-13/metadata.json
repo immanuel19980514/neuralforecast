@@ -1,0 +1,85 @@
+{
+  "version": "2026-12-13",
+  "mode": "daily",
+  "parent_version": "2026-12-12",
+  "trained_at": "2026-12-13T11:49:36.484829+00:00",
+  "alias": "TimeMixer_30m",
+  "rows_per_channel": 5800,
+  "data_start": "2026-08-14T15:30:00+00:00",
+  "data_end": "2026-12-13T11:00:00+00:00",
+  "architecture": {
+    "pair": "BTC/USDT:USDT",
+    "timeframe": "30m",
+    "freq": "30min",
+    "horizon": 16,
+    "input_size": 80,
+    "down_sampling_window": 2,
+    "down_sampling_layers": 3,
+    "features": {
+      "target": "close",
+      "channels": {
+        "close": {
+          "transform": "log",
+          "down_sampling": "last"
+        }
+      },
+      "fracdiff": {
+        "d": 0.5,
+        "window": 128
+      },
+      "max_fill_bars": 3
+    },
+    "model": {
+      "d_model": 32,
+      "d_ff": 32,
+      "e_layers": 2,
+      "top_k": 5,
+      "dropout": 0.1,
+      "decomp_method": "moving_avg",
+      "moving_avg": 25,
+      "channel_independence": 0,
+      "down_sampling_method": "last",
+      "use_norm": true,
+      "scaler_type": "identity",
+      "learning_rate": 0.001,
+      "num_lr_decays": -1,
+      "early_stop_patience_steps": -1,
+      "val_check_steps": 50,
+      "batch_size": 8,
+      "random_seed": 1,
+      "direction_loss_weight": 0.1,
+      "direction_sharpness": 3.0,
+      "accelerator": "auto",
+      "devices": 1
+    }
+  },
+  "split": {
+    "train": {
+      "rows": 4640,
+      "ratio": 80.0,
+      "start": "2026-08-14T15:30:00+00:00",
+      "end": "2026-11-19T07:00:00+00:00"
+    },
+    "val": {
+      "rows": 580,
+      "ratio": 10.0,
+      "start": "2026-11-19T07:30:00+00:00",
+      "end": "2026-12-01T09:00:00+00:00"
+    },
+    "test": {
+      "rows": 580,
+      "ratio": 10.0,
+      "start": "2026-12-01T09:30:00+00:00",
+      "end": "2026-12-13T11:00:00+00:00"
+    },
+    "total": 5800
+  },
+  "timings": {
+    "读取K线": 5.496,
+    "特征工程": 0.001,
+    "模型准备": 0.06,
+    "训练": 5.224,
+    "保存checkpoint": 0.024,
+    "total": 10.806
+  }
+}

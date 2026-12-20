@@ -1,0 +1,27 @@
+2026-12-18 16:17:30,822 INFO 日志文件: C:\Projects\neuralforecast\tools\zigzag\logs\zigzag_20261218.log
+2026-12-18 16:17:30,847 INFO 开始运行: 周期=['5m', '15m', '30m'] 数据库=C:\Projects\neuralforecast\tools\zigzag\db\zigzag.sqlite 开始时间=2026-12-18T08:17:30Z
+2026-12-18 16:17:30,922 WARNING 5m 最后一根为 2026-12-16 15:05:00+00:00，预期 2026-12-18 08:10:00+00:00
+2026-12-18 16:17:30,925 INFO 下载 5m 数据: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 5m --days 9 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-18 16:17:39,030 INFO 读取 5m: 31203 根（最后开盘 2026-12-18 08:10:00+00:00）
+2026-12-18 16:17:39,032 INFO 5m 就绪: 2000 根，2026-12-11 09:35:00+00:00 ~ 2026-12-18 08:10:00+00:00
+2026-12-18 16:17:39,042 WARNING 15m 最后一根为 2026-12-16 14:45:00+00:00，预期 2026-12-18 08:00:00+00:00
+2026-12-18 16:17:39,044 INFO 下载 15m 数据: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 15m --days 13 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-18 16:17:44,268 INFO 读取 15m: 1473 根（最后开盘 2026-12-18 08:00:00+00:00）
+2026-12-18 16:17:44,269 INFO 15m 就绪: 1000 根，2026-12-07 22:15:00+00:00 ~ 2026-12-18 08:00:00+00:00
+2026-12-18 16:17:44,280 WARNING 30m 最后一根为 2026-12-16 14:30:00+00:00，预期 2026-12-18 07:30:00+00:00
+2026-12-18 16:17:44,281 INFO 下载 30m 数据: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 30m --days 13 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-18 16:17:49,442 INFO 读取 30m: 6160 根（最后开盘 2026-12-18 07:30:00+00:00）
+2026-12-18 16:17:49,443 INFO 30m 就绪: 500 根，2026-12-07 22:00:00+00:00 ~ 2026-12-18 07:30:00+00:00
+2026-12-18 16:17:49,458 INFO 对齐: 30m 最后枢轴 2026-12-16T07:30:00Z / 15m 最后枢轴 2026-12-16T12:30:00Z -> 15m 回退到共同枢轴 2026-12-16T12:30:00Z 重算（删除其后 1 个枢轴）
+2026-12-18 16:17:49,473 INFO 对齐: 15m 最后枢轴 2026-12-16T12:30:00Z / 5m 最后枢轴 2026-12-16T14:30:00Z -> 5m 回退到共同枢轴 2026-12-16T14:30:00Z 重算（删除其后 1 个枢轴）
+2026-12-18 16:17:49,491 INFO custom 算法计算结果: bars=500(2026-12-07T22:00:00Z ~ 2026-12-18T07:30:00Z) confirmed=12 pending={'kind': 'low', 'price': 44316.0, 'index': 489, 'time': Timestamp('2026-12-18 02:30:00+0000', tz='UTC'), 'probability': 0.99, 'deviation': 1206.4000000000015, 'bars_since': 10} atr=500根 末值=322.01002734
+2026-12-18 16:17:49,510 INFO 30m 枢轴: 写入 12 个，累计 91 个；约束锚点 0 个（新注入 0），同类相邻清理 0 个；候选 low@2026-12-18 02:30:00+00:00（概率 0.99）
+2026-12-18 16:17:49,520 INFO custom 算法计算结果: bars=1000(2026-12-07T22:15:00Z ~ 2026-12-18T08:00:00Z) confirmed=20 pending={'kind': 'low', 'price': 44714.6, 'index': 993, 'time': Timestamp('2026-12-18 06:30:00+0000', tz='UTC'), 'probability': 0.8298474087301374, 'deviation': 369.20000000000437, 'bars_since': 6} atr=1000根 末值=195.10522897
+2026-12-18 16:17:49,547 INFO 15m 枢轴: 写入 20 个，累计 195 个；约束锚点 78 个（新注入 12），同类相邻清理 0 个；候选 low@2026-12-18 06:30:00+00:00（概率 0.83）
+2026-12-18 16:17:49,563 INFO custom 算法计算结果: bars=2000(2026-12-11T09:35:00Z ~ 2026-12-18T08:10:00Z) confirmed=61 pending={'kind': 'high', 'price': 44946.2, 'index': 1983, 'time': Timestamp('2026-12-18 06:50:00+0000', tz='UTC'), 'probability': 0.9405010784105882, 'deviation': 231.59999999999854, 'bars_since': 16} atr=2000根 末值=101.24573117
+2026-12-18 16:17:49,618 INFO 5m 枢轴: 写入 61 个，累计 452 个；约束锚点 93 个（新注入 20），同类相邻清理 0 个；候选 high@2026-12-18 06:50:00+00:00（概率 0.94）
+2026-12-18 16:17:50,586 INFO ZigZag 图已写入 C:\Projects\neuralforecast\tools\zigzag\figure\5m_zigzag_20261218_081749.png
+2026-12-18 16:17:51,466 INFO ZigZag 图已写入 C:\Projects\neuralforecast\tools\zigzag\figure\15m_zigzag_20261218_081749.png
+2026-12-18 16:17:52,658 INFO ZigZag 图已写入 C:\Projects\neuralforecast\tools\zigzag\figure\30m_zigzag_20261218_081749.png
+2026-12-18 16:17:53,711 INFO ZigZag 图已写入 C:\Projects\neuralforecast\tools\zigzag\figure\combined_zigzag_20261218_081749.png
+2026-12-18 16:17:53,712 INFO 运行完成: 状态=ok 开始时间=2026-12-18T08:17:30Z 结束时间=2026-12-18T08:17:53Z 

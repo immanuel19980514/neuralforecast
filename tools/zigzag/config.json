@@ -1,0 +1,64 @@
+{
+  "pair": "BTC/USDT:USDT",
+  "freqtrade": {
+    "workdir": "C:/Projects/freqtrade",
+    "userdir": "C:/Projects/freqtrade/user_data",
+    "config": "C:/Projects/freqtrade/user_data/config_kronos.json",
+    "data_dir": "C:/Projects/freqtrade/user_data/data/binance/futures",
+    "command": [
+      "C:/Users/lionger/miniconda3/envs/freqtrade/python.exe",
+      "-m",
+      "freqtrade"
+    ],
+    "exchange": "binance",
+    "trading_mode": "futures",
+    "download_if_stale": true,//缺失数据时是否下载
+    "download_erase": false //数据中间缺段、clean_bars 报超过 max_fill_bars 报错时设为 true 重跑
+  },
+  "paths": {
+    "database": "db/zigzag.sqlite",
+    "logs_dir": "logs",
+    "figure_dir": "figure"
+  },
+  "logging": {
+    "level": "INFO"
+  },
+  "data": {
+    "history_bars": 500,          // 兜底值；各周期可用 timeframes.<tf>.history_bars 覆盖
+    "max_fill_bars": 5           // 允许插值的最大连续缺口
+  },
+  // 周期之间保持 2~3 倍关系，保证不同周期识别出差异化 ZigZag；
+  // 各周期通过 history_bars 覆盖到“同一时间跨度”（约 10 天）：
+  // 否则父浪 leg 会落在子周期 K 线窗口之外，子浪无法与父浪 leg 端点对齐。
+  "timeframes": {
+    "5m":  { "history_bars": 2000 },   // 10 天
+    "15m": { "history_bars": 1000 },    // 10 天
+    "30m": { "history_bars": 500 }     // 10 天
+  },
+  "zigzag": {
+    "default": {
+      "depth": 12,                // 相邻确认枢轴的最小间隔 K 线数
+      "backstep": 3,              // 候选极值至少经过的 K 线数
+      "leg_ratio": 0.30,          // 已走 K 线不足 depth 时，阈值上限 = 上一段 leg 高度 × 该比例（越靠近上一枢轴要求越高）
+      "deviation": {
+        "mode": "atr",           // fixed 固定数值 / percent 百分比 / atr n倍ATR
+        "value": 2,
+        "atr_period": 14
+      }
+    },
+    // 不同周期可用不同参数；未列出的项继承 default。
+    // 实测：depth 决定枢轴密度（约 1.6~1.7 倍 depth 根 K 线一个枢轴），
+    // deviation 在 1 倍 ATR 以上基本不再是约束。因此由细到粗放大 depth，
+    // 使子周期枢轴间距约为父浪 leg 的 1/3，父浪 leg 内才有可嵌入的子浪。
+    "timeframes": {
+      "5m":  { "depth": 5,  "backstep": 3, "deviation": { "mode": "atr", "value": 2.5, "atr_period": 14 } },
+      "15m": { "depth": 5,  "backstep": 3, "deviation": { "mode": "atr", "value": 2.5, "atr_period": 14 } },
+      "30m": { "depth": 5, "backstep": 3, "deviation": { "mode": "atr", "value": 2.5, "atr_period": 14 } }
+    }
+  },
+  "draw": {
+    "enabled": true,
+    "bars": 400,
+    "background": "black"        // black 黑底 / white 白底，默认 black
+  }
+}

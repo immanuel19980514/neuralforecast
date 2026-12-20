@@ -1,0 +1,7 @@
+2026-12-11 12:42:58,720 INFO 日志文件: C:\Projects\neuralforecast\timemixer\logs\fit_30m_20261211_044258.log
+2026-12-11 12:42:58,746 WARNING 30m 最后一根为 2026-12-10 11:00:00+00:00，预期至少为 2026-12-11 04:00:00+00:00
+2026-12-11 12:42:58,747 INFO K线缺失或不是最新，执行: C:/Users/lionger/miniconda3/envs/freqtrade/python.exe -m freqtrade download-data --exchange binance --trading-mode futures --pairs BTC/USDT:USDT --timeframes 30m --days 120 --datadir C:\Projects\freqtrade\user_data\data\binance --config C:/Projects/freqtrade/user_data/config_kronos.json --userdir C:/Projects/freqtrade/user_data
+2026-12-11 12:43:04,027 INFO 读取 C:\Projects\freqtrade\user_data\data\binance\futures\BTC_USDT_USDT-30m-futures.feather: 5817 根，最后收盘K线开盘时间 2026-12-11 04:00:00+00:00
+2026-12-11 12:43:04,042 WARNING 配置与最近 checkpoint 不兼容，自动改为全量重训
+2026-12-11 12:43:04,076 INFO 开始训练: mode=full horizon=16 input_size=80 scales=['30m', '1h', '2h', '4h'] channels=['open', 'high', 'low', 'close', 'volume'] rows={'BTC_USDT_USDT_close': 5690, 'BTC_USDT_USDT_high': 5690, 'BTC_USDT_USDT_low': 5690, 'BTC_USDT_USDT_open': 5690, 'BTC_USDT_USDT_volume': 5690}
+2026-12-11 12:43:37,379 INFO 训练完成，checkpoint: C:\Projects\neuralforecast\timemixer\checkpoint\30m\2026-12-11

@@ -1,0 +1,82 @@
+{
+  "pair": "BTC/USDT:USDT",
+
+  // 枢轴数据来源：直接只读打开 tools/zigzag 的库，不复制到 wave.sqlite
+  // zigzag_config 只用于读取 freqtrade 数据目录：绘图需要的完整 K 线来自 feather，
+  // zigzag.sqlite 的 kline 只保存枢轴所在的那根 K 线
+  "source": {
+    "zigzag_database": "../zigzag/db/zigzag.sqlite",
+    "zigzag_config": "../zigzag/config.json"
+  },
+
+  "paths": {
+    "database": "db/wave.sqlite",
+    "logs_dir": "logs",
+    "figure_dir": "figure"
+  },
+
+  "logging": {
+    "level": "INFO"
+  },
+
+  // 周期层级，必须按“细 -> 粗”排列；index 越小 degree 越低。 必须是TIMEFRAME_MINUTES 里的元素。
+  // 待识别周期取它的下一个更粗周期作为父级，父级的相邻枢轴对就是“父浪 leg”。
+  "timeframes": ["5m", "15m", "30m"],
+
+  "waves": {
+    // 允许的浪数（奇数）。1 = 一条 MonoWave，是切分的最细粒度：
+    // 全部取 1 时切出的就是默认分形本身（n 个 MonoWave 组成的 PolyWave）
+    "leg_counts": [1, 3, 5, 7, 9, 11, 13],//13浪最大可构造layer=7的波浪
+    "max_layer": 5,                       // 递归组装的最大层级：1 MonoWave、2 PolyWave，向上每层 +1；默认 5
+    "min_leg_ratio": 0.1,                 // 相邻 leg 幅度比下限，过滤退化折线
+    "max_leg_ratio": 6.0,                 // 相邻 leg 幅度比上限，过滤畸变折线
+    "flat_ratio": 0.1,                    // 净变化小于该比例 × 平均 leg 幅度 -> 横向
+    // 比例/时长与目标的贴合容忍度（对数尺度），所有波型规则统一读这里，不再各写一套。
+    // 取值必须明显小于目标的间距（最近一对是 1.272/1.414，对数间距 0.106），
+    // 否则相邻目标连成平台，"贴不贴斐波那契"就不影响得分（旧值 0.15 时随机比例有 46.7% 能拿 0.8）。
+    "fib_tolerance": 0.05,                // 价格比例类规则；0.05 ≈ 比值偏 5% 得 0.61、偏 15% 归零
+    "time_tolerance": 0.08,               // 时长比例类规则；时间关系噪声更大，比价格略宽
+
+    // 候选与排序：top_k 保底（前 top_k 名一定保留），score_threshold 额外放行超出 top_k 的高分候选，
+    // 二者是「或」：即使分数低于阈值，只要进了 top_k 也会保留，保证 --top 3 有东西可画。
+    "top_k": 3,                           // 每个父浪 leg 保留的合格候选的波型数量，默认10
+    "score_threshold": 0.70,              // 超出 top_k 之后的最低分；null = 关闭阈值
+
+    // 同窗口候选的相对概率：softmax(score / temperature)。
+    // 越小越尖锐（top1 概率越高）；0.10 时 0.1 分的差距约对应 2.7 倍概率比。
+    "softmax_temperature": 0.10,
+
+    // 评分维度权重（缺失维度会自动按剩余权重重新归一化）
+    // coverage 恒为 1、structure 的极值判断恒为 1，二者已删除，不再占权重
+    "weights": {
+      "price": 0.45,       // 价格比例组合与斐波那契的贴合度
+      "rule": 0.45,        // 该波型的 soft 规则满足度
+      "duration": 0.10     // 时长比例组合同样按斐波那契贴合度（最弱的一维，只做区分度）
+    },
+
+    // 参与匹配的波型（对应 patterns.py 里注册的名字；只声明上涨形态，下跌自动镜像）
+    // 同族波型（通用 → 具体）同时命中时只保留更具体的那个，见 patterns.most_specific
+    // fractal 是默认分形模板（每个窗口必出一条 default 行），不参与候选
+    // ending_diagonal_5 与 leading_diagonal_5 端点几何相同，同时启用会各出一条候选
+    "patterns": ["zigzag_n", "zigzag_3", "impulse_n", "impulse_5",
+                 "truncated_fifth_5", "flat_3", "expanded_flat_3", "running_flat_3",
+                 "double_three_3", "triple_three_5", "diagonal_n",
+                 "contracting_triangle_n", "expanding_triangle_n",
+                 "contracting_triangle_5", "expanding_triangle_5",
+                 "ending_diagonal_5", "leading_diagonal_5"]
+  },
+
+  // 绘图参数全部沿用 tools/zigzag/config.json 的 draw 段，与 zigzag 出图保持一致：  // draw.bars 是一张图片最适合的 K 线根数（当前 400），draw.background 决定黑底/白底。
+  // --range 不足一页时先向更晚的 K 线补、不够再向更早补；1.5 倍以内压成一张图；
+  // 超过 1.5 倍则按每页 K 线数切成多张，文件名末尾加 _page1/_page2
+  "draw": {
+    //"background": "black"
+    // 矩形框（leg 框）配色与透明度：up 上涨 / down 下跌，alpha 填充、edge_alpha 边框
+    "rect": {
+      "up": "#26a69a",  //`up` 是涨leg 框的颜色 #26a69a绿色
+      "down": "#ef5350",//`down` 是跌 leg 框的颜色 ##ef5350红色
+      "alpha": 0.10,  //`alpha` 是填充透明度
+      "edge_alpha": 0.45 //`edge_alpha` 是边框透明度。
+    }
+  }
+}
