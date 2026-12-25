@@ -2,7 +2,7 @@
 **/logs/
 **/figure/
 **/db/
-**/checkpoints/
+**/checkpoint/
 __pycache__
 *.egg-info
 Gemfile*
