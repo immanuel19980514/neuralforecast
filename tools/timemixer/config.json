@@ -1,12 +1,12 @@
 {
   "pair": "BTC/USDT:USDT",
   "freqtrade": {
-    "workdir": "C:/Projects/freqtrade",
-    "userdir": "C:/Projects/freqtrade/user_data",    
-    "config": "C:/Projects/freqtrade/user_data/config_kronos.json",
-    "data_dir": "C:/Projects/freqtrade/user_data/data/binance/futures",
+    "workdir": "D:/Projects/freqtrade",
+    "userdir": "D:/Projects/freqtrade/user_data",    
+    "config": "D:/Projects/freqtrade/user_data/config_kronos.json",
+    "data_dir": "D:/Projects/freqtrade/user_data/data/binance/futures",
     "command": [
-      "C:/Users/lionger/miniconda3/envs/freqtrade/python.exe",
+      "C:/Users/linsh/miniconda3/envs/freqtrade/python.exe",
       "-m",
       "freqtrade"
     ],

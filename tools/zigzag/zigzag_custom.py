@@ -1,16 +1,27 @@
-"""自定义非重绘 ZigZag：双极值跟踪 + 反转确认。
+"""自定义非重绘 ZigZag：双极值跟踪 + 波段确认。
 
 规则：
 1. 只使用已经收盘的 K 线（由 data.py 保证）。
-2. 跟踪当前波段极值（候选枢轴）。当价格从该极值反向走出 >= 偏离阈值时，
-   该极值才被“确认”为枢轴点。确认只依赖已收盘 K 线，确认后不再修改。
+2. 跟踪自上一枢轴以来的最高价 hi 与最低价 lo：上一枢轴为 high 时候选为 lo，
+   为 low 时候选为 hi。当波段幅度（hi_price - lo_price，即从上一枢轴/同向极值到
+   反向候选极值的距离）达到要求阈值，且候选极值已过去至少 backstep 根 K 线时，
+   该反向候选才被“确认”为枢轴点。确认只依赖已收盘 K 线，普通枢轴确认后不再修改。
    确认时会把枢轴价格/位置回看到“上一枢轴之后”整段 K 线里真正的极值点：
    depth 只影响确认时机与阈值，不会让枢轴停在中途被丢弃的次极值上。
-3. Depth   ：相邻两个确认枢轴的最小间隔 K 线数。已走 K 线数 spacing 与 depth 的比值
-   rate 决定确认阈值：rate<1 时在 leg_ratio×上一段 leg 高度 与 n 倍 ATR 之间线性插值
-   （越靠近上一枢轴要求越大）；1<=rate<2 时从 n 倍 ATR 线性收缩；rate>=2 时强制确认。
-   价格突破上一枢轴时只丢弃“回调幅度尚未达标”的反向候选，幅度达标的一律保留。
-4. Backstep：候选极值出现后，至少要经过的 K 线数才能被确认。
+3. Depth   ：期望的相邻枢轴间距（软约束，不是硬性最小间隔）。用当前 K 线到上一
+   枢轴的已走 K 线数 spacing = i - last["index"] 计算 rate = spacing / depth，
+   决定确认阈值（阈值随当前 K 线推进而降低）：
+   - rate < 1      ：在 n 倍 ATR 标准阈值与 max(leg_ratio×上一段 leg 高度, 2×标准阈值)
+                     之间线性插值（越靠近上一枢轴要求越大，且阈值不低于 2×标准阈值）；
+   - 1 <= rate < 2 ：阈值保持 n 倍 ATR 标准阈值；
+   - 2 <= rate < 3 ：阈值从 n 倍 ATR 线性收缩到 0；
+   - rate >= 3     ：强制确认（仍须满足 backstep）。
+   价格突破上一枢轴时，跳过阈值与 backstep，直接把上一枢轴之后的反向极值确认为枢轴；
+   父级/锁定锚点强制落点，并可能回撤同类的普通枢轴。
+   depth选5，4，3；=5时80%，60，40，20，0  =4时75，50，25，0；等于3时66.7，33.3，0
+4. Backstep：候选极值所在 K 线到确认 K 线至少要间隔的 K 线数（不是“达到阈值后再额外等
+   backstep 根”；与阈值条件同时判断，谁后满足以谁为准）。设为 0 可关闭该等待。
+   backstep选3，2，1；
 5. Deviation：固定数值 fixed / 百分比 percent / n 倍 ATR 三种模式。
 """
 
@@ -52,22 +63,17 @@ def threshold(params, atr_value, ref_price):
 
 
 def _required_reversal(params, atr_value, ref_price, spacing, leg_height):
-    """
-    按“已走 K 线数 / depth”给出当前是否确认所需的回调幅度
-    算法说明：
-    现在的算法是从1到depth之间按已走比例 rate，这个抬高的逻辑是从leg_ratio*（上一个枢轴点price-上上一个枢轴点price的高度）到n*ATR标准阈值这段举例 * （1-rate）。
-    这 样的算法也能实现越靠近上一枢轴，要求的反转幅度越大。只是这个反转幅度的控制以上一根leg的长度为准则了。
-    另外，当超过depth到2depth之间，需要进一步缩小阈值，规则是：rate=已走k线/depth，他是大于1，小于2的。然后阈值=（2-rate）* n*ATR标准阈值
-    如果超过2倍depth，那即使没有达到ready，也算它ready了。因为回调的时间已经够久了，即使深度不够，也需要有一个回调的枢轴点
-    
-    返回实际价格相差的数值；    
-    返回 None 表示强制确认。
+    """按“当前 K 线到上一枢轴的已走 K 线数 / depth”给出当前确认所需的波段幅度。
 
+    返回实际价格相差的数值；返回 None 表示强制确认。
+
+    need = threshold(params, atr_value, ref_price) 为标准阈值，
     rate = spacing / depth：
-    - rate < 1      ：在 leg_ratio×上一段 leg 高度 与 n 倍 ATR 标准阈值之间线性插值，
-                      越靠近上一枢轴要求越高（leg 短时以 leg_ratio×leg 为准，不再额外抬高）；
-    - 1 <= rate < 2 ：阈值从 n 倍 ATR 线性收缩到 0；
-    - rate >= 2     ：回调时间已足够久，即使幅度不够也确认。
+    - rate < 1      ：在 need 与 max(leg_ratio×上一段 leg 高度, 2×need) 之间线性插值，
+                      越靠近上一枢轴要求越高；
+    - 1 <= rate < 2 ：阈值保持为 need；
+    - 2 <= rate < 3 ：阈值为 (3 - rate) × need，随间距增大线性收缩到 0；
+    - rate >= 3     ：返回 None，强制确认（调用方仍需检查 backstep）。
     """
 
     #need 是当前极值的确认阈值 = n * ATR 标准阈值
@@ -118,7 +124,7 @@ def compute(bars, params, seed=None, anchors=None):
     if bars_length == 0:
         return [], None, np.array([])
 
-    #1.取数 ：`high/low/times` 数组 
+    #1.取数 ：从dataframe的bars中提取`high/low/times` 数组 
     high = bars["high"].to_numpy(dtype=float)
     low = bars["low"].to_numpy(dtype=float)
     times = bars["open_time"].to_numpy()
@@ -131,7 +137,7 @@ def compute(bars, params, seed=None, anchors=None):
     #`backstep` ：确认等待期 。极值出现后必须再经过`backstep` 根已收盘 K 线才允许确认，避免刚冒出的尖刺被立刻写成枢轴。它同时决定`confirm_time ≥ pivot_time + backstep` ，这是 non-repainting 的时间证据。
     #两者不可互相替代：`depth` 约束“两个枢轴之间隔多远”，`backstep` 约束“极值出现后等多久才确认”；真正的幅度门槛由`deviation` （fixed / percent / n×ATR）决定。所以实际确认条件是“间距 + 等待 + 反转幅度”三者同时满足。
     depth, backstep = params["depth"], params["backstep"]
-    anchor_map = {
+    anchor_map = { #上级数轴点形成的锚点
         int(anchor["index"]): anchor
         for anchor in (anchors or [])
         if 0 <= int(anchor["index"]) < bars_length
@@ -171,7 +177,7 @@ def compute(bars, params, seed=None, anchors=None):
                     price, reversal = float(high[index]), float(high[index]) - lo_price
 
                 required = _required_reversal(params, atr[i], price,
-                                              index - last["index"], last.get("deviation"))
+                                              i - last["index"], last.get("deviation"))
                 if (last["index"] < index < i
                         and (required is None or reversal >= required)):
                     confirmed.append(_pivot(kind, price, index, times, i, last))
@@ -209,10 +215,10 @@ def compute(bars, params, seed=None, anchors=None):
                 hi_price, hi_index, lo_price, lo_index = _reset_extremes(high, low, last, i)
             continue
 
-        if last["kind"] == "high":
+        if last["kind"] == "high": #last是上一个confirmed的数轴点
             required = _required_reversal(params, atr[i], lo_price,
-                                          lo_index - last["index"], last.get("deviation"))
-            reversal = hi_price - lo_price
+                                          i - last["index"], last.get("deviation"))
+            reversal = hi_price - lo_price #当前高点到当前低点的回撤
             # 价格突破前高：当前未确认的低点候选必须先落地。已确认枢轴不可重绘、
             # 交替规则又不允许两个连续 high，若不先确认这个低点，后续新的高点
             # 会把真实回调低点连同它之后的浪一起吞掉。这里不看阈值/backstep，
@@ -233,7 +239,7 @@ def compute(bars, params, seed=None, anchors=None):
                 hi_price, hi_index, lo_price, lo_index = _reset_extremes(high, low, last, i)
         else: #last["kind"] == "low":
             required = _required_reversal(params, atr[i], hi_price,
-                                          hi_index - last["index"], last.get("deviation"))
+                                          i - last["index"], last.get("deviation"))
             reversal = hi_price - lo_price
             # 价格突破前低：当前未确认的高点候选必须先落地。已确认枢轴不可重绘、
             # 交替规则又不允许两个连续 low，若不先确认这个高点，后续新的低点
@@ -349,4 +355,9 @@ def _pending(hi_price, hi_index, lo_price, lo_index, last, params, atr, n, times
         "probability": probability,
         "deviation": float(abs(price - last["price"])) if last else None,
         "bars_since": int(n - 1 - index),
+        # 以下三个比例与阈值只用于候选快照记录（pivot_candidate），不改变确认逻辑
+        "need": float(need),
+        "rev_ratio": rev_ratio,
+        "age_ratio": age_ratio,
+        "ext_ratio": ext_ratio,
     }

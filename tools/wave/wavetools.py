@@ -26,6 +26,7 @@
 - 文件名只含周期、窗口与 topN（如 30m_202611010000-202611080000_top1.png），
   带 --figure id 时把 id 追加在 topN 后（如 ..._top1_6424_6425.png）；
 - --params child(c) 把递归子浪一起画；up(u) 叠加更粗一个周期的 rank=1 波浪（只画线，不画 leg 框）；
+- --params wavecompose(w) 把 wave_compose 中的组合波浪单独画成一张 {周期}_{窗口}_compose.png；
 - --top 未指定时等于 1，即每个 leg 得分第一的波浪；0 只画默认分形；
 - n>1 时逐个名次出图，某 leg 不足 n 名时用它的最后一名；
 - wave.locked=1 的波浪不会被识别流程删除或改写；
@@ -145,8 +146,10 @@ def main(argv=None):
     parser.add_argument("--params",
                         help="绘图开关，逗号分隔，可全称或首字母："
                              "zigzag(z) / label(l) / name(n) / rect(r) / pattern(p) / "
-                             "child(c) / up(u) / delete(d) / open(o)；默认全部展示项；"
-                             "up=叠加更粗一个周期的 rank=1 波浪（只画线）")
+                             "child(c) / up(u) / delete(d) / open(o) / wavecompose(w)；"
+                             "默认全部展示项（wavecompose 除外）；"
+                             "up=叠加更粗一个周期的 rank=1 波浪（只画线）；"
+                             "w=把 wave_compose 里的组合波浪单独画成一张 *_compose.png")
     parser.add_argument("--range", dest="range",
                         help="绘图时间范围 start-end，如 202612050000-202612161200；"
                              "可写 20261205 / 2026120500 / 202612050000 / 20261205000000；"

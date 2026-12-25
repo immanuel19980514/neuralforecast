@@ -108,7 +108,7 @@ def _draw_candles(axes, frame, times, palette):
         axes.plot([x, x], [row.open, row.close], color=color, linewidth=2.4)
 
 
-def _draw_pivots(axes, conn, timeframe, frame, times, linewidth=1.4, markersize=3,
+def _draw_pivots(axes, conn, timeframe, frame, times, linewidth=1.4,
                  annotate_pending=True, base_times=None, palette=BACKGROUNDS["white"]):
     """按该周期固定颜色绘制枢轴折线，候选枢轴用同色 x 标记。
 
@@ -130,8 +130,8 @@ def _draw_pivots(axes, conn, timeframe, frame, times, linewidth=1.4, markersize=
         if not pivot["is_confirmed"]:
             pending.append((stamp, pivot))
     if xs:
-        axes.plot(xs, ys, color=color, linewidth=linewidth, marker="o",
-                  markersize=markersize, label=f"{timeframe}（{len(xs)} 枢轴）", zorder=4)
+        axes.plot(xs, ys, color=color, linewidth=linewidth,
+                  label=f"{timeframe}（{len(xs)} 枢轴）", zorder=4)
     for stamp, pivot in pending:
         axes.scatter(stamp, pivot["price"], marker="x", s=60, color=color, zorder=6)
         if annotate_pending:
@@ -210,7 +210,7 @@ def _render_combined(conn, config, timeframes, bars, limit, figure_dir, run_stam
     for rank, timeframe in enumerate(ordered):
         counts[timeframe] = _draw_pivots(
             axes, conn, timeframe, frame, times,
-            linewidth=1.1 + rank * 0.22, markersize=2.5 + rank * 0.25,
+            linewidth=1.1 + rank * 0.22,
             annotate_pending=False,
             base_times=None if timeframe == base else times,
             palette=palette,

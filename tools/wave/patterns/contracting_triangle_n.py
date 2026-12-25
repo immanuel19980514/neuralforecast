@@ -11,6 +11,7 @@ class ContractingTriangleN(FractalPattern):
     """
 
     name = "contracting_triangle_n"
+    label = "收敛三角形N"
     category = "corrective"
     extends = "fractal"
     is_elliot = False

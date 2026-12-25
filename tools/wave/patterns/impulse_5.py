@@ -8,6 +8,7 @@ class Impulse5(ImpulseN):
     """5 浪推动：2 不破 1 起点、3 越过 1 终点且不是最短、5 浪越过 3 浪终点、4 不与 1 重叠。"""
 
     name = "impulse_5"
+    label = "推动5"
     category = "impulse"
     is_elliot = True
     leg_count = 5

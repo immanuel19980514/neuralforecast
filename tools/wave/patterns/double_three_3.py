@@ -12,6 +12,7 @@ class DoubleThree3(FractalPattern):
     """
 
     name = "double_three_3"
+    label = "双重三"
     category = "corrective"
     extends = "fractal"
     is_elliot = True

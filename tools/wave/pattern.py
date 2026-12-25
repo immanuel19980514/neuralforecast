@@ -388,6 +388,7 @@ WavePattern        基类：只留 name/category/is_elliot/leg_count/min_legs/ex
     """
 
     name = "base"
+    label = ""                    # 中文名，供数据库/界面展示
     category = "both"             # impulse | corrective | both（默认 both = 推动/调整都适用）
     is_elliot = False
     leg_count = None              # None 表示任意奇数浪
@@ -444,7 +445,7 @@ WavePattern        基类：只留 name/category/is_elliot/leg_count/min_legs/ex
         def dump(items):
             return [{"name": r.name, "waves": waves_text(r.waves), "message": r.message,
                      "weight": r.weight} for r in items]
-        return {"name": self.name, "category": self.category,
+        return {"name": self.name, "label": self.label, "category": self.category,
                 "is_elliot": self.is_elliot, "leg_count": self.leg_count,
                 "extends": self.extends,
                 "hard_rules": dump(self.hard_rules()), "soft_rules": dump(self.soft_rules()),

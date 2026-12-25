@@ -8,6 +8,7 @@ class Flat3(FractalPattern):
     """平台型调整：b 几乎收复 a，c 回到 a 终点附近。"""
 
     name = "flat_3"
+    label = "平台型调整"
     category = "corrective"
     extends = "fractal"
     is_elliot = True

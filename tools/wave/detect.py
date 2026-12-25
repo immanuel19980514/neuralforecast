@@ -73,8 +73,14 @@ def load_pivots(source, timeframe, start, end):
 
     return: 已确认枢轴点序列，按时间排序 ，每个枢轴点为字典，包含 id, seq, kind, time, price
     """
-    sql = """SELECT id, seq, kind, pivot_time, price FROM pivot
-             WHERE timeframe = ? AND is_confirmed = 1 AND pivot_time >= ?"""
+    # seq 已从 pivot 表移除：在整周期枢轴上用 ROW_NUMBER 动态生成全局序号，
+    # 供父浪 leg 排序/日志使用，不再落库到 wave。
+    sql = """SELECT id, seq, kind, pivot_time, price FROM (
+                 SELECT id, kind, pivot_time, price,
+                        ROW_NUMBER() OVER (ORDER BY pivot_time, id) AS seq
+                 FROM pivot
+                 WHERE timeframe = ? AND is_confirmed = 1
+             ) WHERE pivot_time >= ?"""
     args = [timeframe, common.utc_iso(start)]
     if end is not None:
         sql += " AND pivot_time < ?"
@@ -95,8 +101,7 @@ def parent_legs(source, parent_tf, start, end):
     右端点为父级 K 线开盘时间，极值可能落在该根 K 线内部，
     因此窗口上界取 right.time + 一个父周期，与 zigzag 的父子对齐口径一致。
 
-    leg_no 取左枢轴的全局 seq（不是本段切片的序号）：切片起点会随 --rang 漂移，
-    就地编号会让同一条 leg 的编号（以及它决定的方向）跟着漂移。
+    leg_no 仅作循环内局部标识，不落库；父浪 leg 由 wave 时间窗口与父周期枢轴推导。
 
     范围两端落在 leg 中间时，这里也会返回这两条“只有一半”的 leg，
     由调用方决定是否收缩掉（见 detect 里的 complete 过滤）。
@@ -484,7 +489,7 @@ def _assemble(plan, cfg, category, degree, solver, points):
 
 
 def _store(conn, timeframe, degree, wave, metrics, rank,
-           parent_tf=None, parent_leg=None, parent_wave_id=None):
+           parent_tf=None, parent_wave_id=None):
     """写入一条波浪及其枢轴关联；同周期同 signature 同波型同父浪已存在则更新。"""
     signature = wave.signature
     points = wave.pivots()
@@ -505,9 +510,12 @@ def _store(conn, timeframe, degree, wave, metrics, rank,
         # structure_score / coverage_score 两个维度已从评分中删除，列保留但写 NULL，
         # 供旧数据与新数据在 SQL 里区分（新数据这两列恒为 NULL）
         None, None, metrics["score"],
-        rank, signature, parent_tf, parent_leg, parent_wave_id,
+        rank, signature, parent_tf, parent_wave_id,
         # 同窗口的相对概率：子浪（递归落库）没有独立的候选集合，这三个字段为 None
         metrics.get("prob"), metrics.get("margin"), metrics.get("entropy"),
+        # 结构类型：mono / poly / multi（layer 区分不了同层 MultiWave 与 PolyWave）
+        "multi" if isinstance(wave, pt.MultiWave)
+        else ("poly" if isinstance(wave, pt.PolyWave) else "mono"),
     )
     if row is None:
         cursor = conn.execute(
@@ -516,8 +524,8 @@ def _store(conn, timeframe, degree, wave, metrics, rank,
                 start_pivot_id, end_pivot_id, start_time, end_time, net_change,
                 price_ratios, duration_ratios, price_score, duration_score, rule_score,
                 structure_score, coverage_score, score, rank, signature,
-                parent_tf, parent_leg, parent_wave_id, prob, margin, entropy)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                parent_tf, parent_wave_id, prob, margin, entropy, structure)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        ?, ?, ?, ?)""",
             payload)
         wave_id = cursor.lastrowid
@@ -529,14 +537,14 @@ def _store(conn, timeframe, degree, wave, metrics, rank,
                  start_time = ?, end_time = ?, net_change = ?,
                  price_ratios = ?, duration_ratios = ?, price_score = ?, duration_score = ?,
                  rule_score = ?, structure_score = ?, coverage_score = ?, score = ?,
-                 rank = ?, parent_tf = ?, parent_leg = ?, parent_wave_id = ?,
-                 prob = ?, margin = ?, entropy = ?
+                 rank = ?, parent_tf = ?, parent_wave_id = ?,
+                 prob = ?, margin = ?, entropy = ?, structure = ?
                WHERE id = ?""",
             (payload[1], payload[2], payload[3], payload[4], payload[5], payload[6], payload[7],
              payload[8], payload[9], payload[10], payload[11], payload[12], payload[13],
              payload[14], payload[15], payload[16], payload[17], payload[18], payload[19],
-             payload[20], payload[22], payload[23], payload[24],
-             payload[25], payload[26], payload[27], wave_id))
+             payload[20], payload[22], payload[23],
+             payload[24], payload[25], payload[26], payload[27], wave_id))
 
     conn.execute("DELETE FROM wave_pivot WHERE wave_id = ?", (wave_id,))
     rows = []
@@ -577,7 +585,7 @@ def _child_metrics(wave, allowed_patterns):
     return metrics[0]
 
 
-def _store_tree(conn, timeframe, degree, wave, metrics, rank, parent_tf, parent_leg,
+def _store_tree(conn, timeframe, degree, wave, metrics, rank, parent_tf,
                 allowed_patterns, parent_wave_id=None):
     """写一条波浪，并把它的子浪递归落库（子浪的 parent_wave_id 指向这条波浪）。
 
@@ -585,26 +593,26 @@ def _store_tree(conn, timeframe, degree, wave, metrics, rank, parent_tf, parent_
     PolyWave 的 MonoWave 只是 leg，不单独落库。
     """
     wave_id = _store(conn, timeframe, degree, wave, metrics, rank,
-                     parent_tf, parent_leg, parent_wave_id)
+                     parent_tf, parent_wave_id)
     if isinstance(wave, pt.MultiWave):
         for sub in wave.subwaves:
             # 单腿子浪只是这条 MultiWave 的一条 leg，不单独落库（也没有推动/调整类别）
             if sub.leg_count < 3:
                 continue
             _store_tree(conn, timeframe, degree, sub, _child_metrics(sub, allowed_patterns),
-                        None, parent_tf, parent_leg, allowed_patterns, wave_id)
+                        None, parent_tf, allowed_patterns, wave_id)
     return wave_id
 
 
-def _store_monos(conn, timeframe, degree, window, parent_tf, leg_no, cfg):
+def _store_monos(conn, timeframe, degree, window, parent_tf, cfg):
     """父浪 leg 内本周期枢轴不足 4 个时，按相邻枢轴逐腿存 MonoWave。
 
     2 个枢轴 = 1 条 leg → 1 条；3 个枢轴 = 2 条 leg → 各存一条。
     这样每个已确认枢轴都至少被一条波浪覆盖，不会留下“无人认领”的空档。
     """
     if len(window) < 2:
-        logger.warning("%s 父浪 leg %s 只有 %d 个枢轴，构不成 MonoWave，跳过",
-                       timeframe, leg_no, len(window))
+        logger.warning("%s 父浪 leg 窗口只有 %d 个枢轴，构不成 MonoWave，跳过",
+                       timeframe, len(window))
         return
     # 类别与整窗口径一致：窗口从低点起（上涨 leg）算推动，否则算调整
     category = "impulse" if window[0].get("kind") == "low" else "corrective"
@@ -617,7 +625,7 @@ def _store_monos(conn, timeframe, degree, window, parent_tf, leg_no, cfg):
         wave.category = category
         metrics = wave.best_pattern(["mono"]) or [_fallback_metrics(wave)]
         # MonoWave 是最小粒度，不参与排名，统一 rank=1
-        _store(conn, timeframe, degree, wave, metrics[0], 1, parent_tf, leg_no)
+        _store(conn, timeframe, degree, wave, metrics[0], 1, parent_tf)
 
 
 def _remove_waves(conn, timeframe, start_iso, end_iso):
@@ -707,7 +715,7 @@ def detect(conn, source, config, timeframe, start, end):
             if len(window) < 4:
                 # 父级 leg 在本周期只有 1~2 条腿，构不成默认分形（至少 3 腿），
                 # 但枢轴不能漏：按相邻枢轴逐腿存 MonoWave
-                _store_monos(conn, timeframe, degree, window, parent_tf, leg_no, cfg)
+                _store_monos(conn, timeframe, degree, window, parent_tf, cfg)
                 continue
             # 类别按这条 leg 在父级结构里的角色定（创新高/新低才算推动），与 --rang 无关；
             # 不能按 leg_no 的奇偶推，那等于默认“整个数据集的第一条 leg 向上”
@@ -720,7 +728,7 @@ def detect(conn, source, config, timeframe, start, end):
                     groups.append((leg_no, category, piece))
                 else:
                     # 结构突破切出的短碎片（1~2 条腿）构不成波型，按 MonoWave 存，别漏掉枢轴
-                    _store_monos(conn, timeframe, degree, piece, parent_tf, leg_no, cfg)
+                    _store_monos(conn, timeframe, degree, piece, parent_tf, cfg)
     else:
         # 有父周期、范围内也有父级枢轴，但没有一条完整的父浪 leg（范围比一条 leg 还短）：
         # 按整段识别就等于跨父浪 leg，宁可不识别
@@ -737,7 +745,7 @@ def detect(conn, source, config, timeframe, start, end):
                 if len(window) < 4:
                     # 一条腿的窗口（例如突破前的最后一冲）构不成波型，
                     # 按 MonoWave 存，保证每个枢轴都被波浪覆盖
-                    _store_monos(conn, timeframe, degree, window, parent_tf, ordinal, cfg)
+                    _store_monos(conn, timeframe, degree, window, parent_tf, cfg)
                     continue
                 category = "impulse" if window[0]["kind"] == "low" else "corrective"
                 groups.append((ordinal, category, window))
@@ -749,7 +757,7 @@ def detect(conn, source, config, timeframe, start, end):
     threshold = float(raw_threshold) if raw_threshold is not None else None
 
     # 识别每个波浪
-    for leg_no, category, window in groups: #leg_no 是父级枢轴的 seq，category 由这条 leg 的方向定
+    for leg_no, category, window in groups: #leg_no 仅作循环内局部区分，不再落库
 
         # 1) 基线：窗口内全部本周期枢轴连成的折线（裁剪到奇数浪）。
         #    先按真实波型匹配，命中就把 pattern 写成真实波型（例如 zigzag_3），
@@ -778,7 +786,7 @@ def detect(conn, source, config, timeframe, start, end):
                 "score": default_wave.price_score}
 
         default_id = _store(conn, timeframe, degree, default_wave, best_default, 1,
-                            parent_tf, leg_no)
+                            parent_tf)
         # 排名：基线与候选一起按得分从高到低排 1..N，不占固定名次
         ranking = [(float(best_default["score"] or 0.0), default_id)]
 
@@ -830,7 +838,7 @@ def detect(conn, source, config, timeframe, start, end):
         best_default.update({"prob": probs[0], "margin": margin, "entropy": entropy})
 
         default_id = _store(conn, timeframe, degree, default_wave, best_default, 1,
-                            parent_tf, leg_no)
+                            parent_tf)
         # 排名：基线与候选一起按得分从高到低排 1..N，不占固定名次
         ranking = [(float(best_default["score"] or 0.0), default_id)]
 
@@ -843,7 +851,7 @@ def detect(conn, source, config, timeframe, start, end):
             kept += 1
             item = dict(item, prob=prob, margin=margin, entropy=entropy)
             wave_id = _store_tree(conn, timeframe, degree, wave, item, kept,
-                                  parent_tf, leg_no, allowed_patterns)
+                                  parent_tf, allowed_patterns)
             ranking.append((float(item["score"] or 0.0), wave_id))
 
         # 名次落库：得分最高的那条是 1，fractal 按它的得分参与排名

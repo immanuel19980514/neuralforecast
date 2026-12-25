@@ -8,6 +8,7 @@ class ExpandedFlat3(FractalPattern):
     """扩张平台：b 越过 a 起点（回撤超过 100%），c 越过 a 终点。"""
 
     name = "expanded_flat_3"
+    label = "扩张平台"
     category = "corrective"
     extends = "fractal"
     is_elliot = True

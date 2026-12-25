@@ -20,6 +20,7 @@ class LeadingDiagonal5(EndingDiagonal5):
     """
 
     name = "leading_diagonal_5"
+    label = "引导楔形"
     extends = "ending_diagonal_5"
     category = "impulse"
     is_elliot = True

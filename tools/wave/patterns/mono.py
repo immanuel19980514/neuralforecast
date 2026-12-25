@@ -12,6 +12,7 @@ class MonoWavePattern(WavePattern):
     """
 
     name = "mono"
+    label = "单腿"
     category = "both"
     is_elliot = False
     leg_count = 1

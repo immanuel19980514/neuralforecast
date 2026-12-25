@@ -17,6 +17,7 @@ import os
 import webbrowser
 from pathlib import Path
 
+import json
 import matplotlib
 
 matplotlib.use("Agg")
@@ -27,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 import common
+import patterns as pt
 
 logger = logging.getLogger("wave.chart")
 
@@ -55,7 +57,8 @@ BACKGROUNDS = {
 }
 
 # --params 的可选值；逗号分隔，可写全称，也可只写首字母
-PARAMS = ("zigzag", "label", "name", "rect", "pattern", "child", "up", "delete", "open")
+PARAMS = ("zigzag", "label", "name", "rect", "pattern", "child", "up", "delete", "open",
+          "wavecompose")
 # 未指定 --params 时默认打开的展示项（delete / open 是动作，不默认开启）
 DEFAULT_PARAMS = ("zigzag", "label", "name", "rect", "pattern")
 
@@ -63,8 +66,9 @@ DEFAULT_PARAMS = ("zigzag", "label", "name", "rect", "pattern")
 RECT_PAD_PX = 5.0
 CANDLE_HALF_PX = 1.2
 DPI = 120
-# 文字按固定行位排版（points）：第 1 行本级 label、第 2 行上级 label、
-# 第 3~4 行本级 name、第 5~6 行上级 name；高点上排、低点下排，不做相对位置计算
+# 文字按固定行位排版（points）：普通浪第 1/2 行放本级/上级 label，第 3/5 行放 name；
+# 组合浪 label 为 wave/mono 第 1 行、leg/junction 第 2 行，name 依次为第 3/4/5/6 行。
+# 高点上排、低点下排，不做相对位置计算
 LINE_PT = 8.0
 LABEL_OFFSET_PT = LINE_PT
 LABEL_UPPER_OFFSET_PT = 2 * LINE_PT
@@ -73,6 +77,10 @@ NAME_UPPER_OFFSET_PT = 5 * LINE_PT
 # 子浪的标签/名字向右让开父浪的宽度
 LABEL_CHAR_PT = 7.0
 NAME_CHAR_PT = 30.0
+
+# 预测图里每个候选波型一种颜色（前 N 名按权重排序）
+FORECAST_COLORS = ("#ffd54f", "#4dd0e1", "#ba68c8", "#81c784",
+                   "#ff8a65", "#90a4ae", "#f06292", "#aed581")
 
 
 def attach_logger(parent):
@@ -193,6 +201,73 @@ def load_waves(conn, timeframe=None, ids=None, include_children=False):
             "SELECT * FROM wave WHERE timeframe = ? AND parent_wave_id IS NOT NULL "
             "ORDER BY layer, start_time", (timeframe,)).fetchall()
     return [dict(row) for row in rows]
+
+
+def load_children(conn, wave_ids):
+    """递归取出这些波浪的全部子浪行（--params up 叠加 MultiWave 时需要画出各层）。"""
+    if not wave_ids:
+        return []
+    marks = ",".join("?" for _ in wave_ids)
+    rows = conn.execute(
+        f"""WITH RECURSIVE tree(id) AS (
+                SELECT id FROM wave WHERE id IN ({marks})
+                UNION ALL
+                SELECT child.id FROM wave AS child
+                JOIN tree ON child.parent_wave_id = tree.id)
+            SELECT * FROM wave
+            WHERE id IN (SELECT id FROM tree) AND parent_wave_id IS NOT NULL
+            ORDER BY layer, start_time""", tuple(wave_ids)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def load_compose_waves(conn, timeframe):
+    """读取 wave_compose 中的组合波浪，并补齐绘图用的通用字段。
+
+    组合波浪不参与 rank 排名：rank / parent_wave_id 统一给 None，
+    与 wave 表行共用绘图函数，但 id 属于 wave_compose 空间
+    （wave 标成 #w{id}、junction 标成 #j{id}、leg 标成 #l{id}、mono 标成 #m{id}）。
+    """
+    rows = conn.execute(
+        "SELECT * FROM wave_compose WHERE timeframe = ? ORDER BY start_time",
+        (timeframe,)).fetchall()
+    waves = []
+    for row in rows:
+        item = dict(row)
+        item["compose"] = True
+        item["rank"] = None
+        item["parent_wave_id"] = None
+        item["locked"] = 0
+        item["layer"] = 2
+        waves.append(item)
+    return waves
+
+
+def load_compose_legs(conn, source, compose_id):
+    """组合点使用落库时的准确时间；价格、方向仍从源 pivot 补齐，旧行回退到源时间。"""
+    rows = conn.execute(
+        """SELECT seq, label, leg_direction, pivot_id, pivot_time FROM wave_compose_pivot
+           WHERE compose_id = ? ORDER BY seq""", (compose_id,)).fetchall()
+    if not rows:
+        return []
+    pivot_ids = [row["pivot_id"] for row in rows]
+    marks = ",".join("?" for _ in pivot_ids)
+    points = {row["id"]: row for row in source.execute(
+        f"SELECT id, pivot_time, price, kind FROM pivot WHERE id IN ({marks})", pivot_ids)}
+    legs = []
+    for row in rows:
+        point = points.get(row["pivot_id"])
+        if point is None:
+            logger.warning("组合波浪 %s 的枢轴 %s 已不存在，跳过", compose_id, row["pivot_id"])
+            return []
+        legs.append({
+            "seq": row["seq"],
+            "label": row["label"],
+            "direction": row["leg_direction"] or "",
+            "time": pd.Timestamp(row["pivot_time"] or point["pivot_time"]).tz_convert("UTC"),
+            "price": float(point["price"]),
+            "kind": point["kind"],
+        })
+    return legs
 
 
 def load_legs(conn, source, wave_id):
@@ -349,6 +424,12 @@ def _naive(value):
     return stamp
 
 
+def _stamp(value):
+    """统一成 UTC 时区的时间（预测结果里的 ISO 文本都是 UTC）。"""
+    stamp = pd.Timestamp(value)
+    return stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")
+
+
 def _rgba(color, alpha):
     red, green, blue = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
     return red, green, blue, alpha
@@ -499,17 +580,22 @@ def _label_depth(wave, by_id):
 
 
 def _draw_labels(axes, waves, legs_by_wave, palette, upper_ids=frozenset()):
-    """1/2/3 与 a/b/c 序号：水平居中在对应极值正上方（高点）或正下方（低点）。
+    """1/2/3 与 a/b/c 序号逐条显示在对应极值上方（高点）或下方（低点）。
 
-    子浪的标签按层向右平移一个字母的宽度，与父浪标签并排；
-    上级周期的标签再向外让一行，避免压在子浪/本级标签上。
+    组合浪使用独立行位：wave/mono 第 1 行、leg/junction 第 2 行，mono/junction 右移两个字母。
+    普通子浪仍按嵌套深度右移，上级周期使用第 2 行。
     """
     by_id = {wave["id"]: wave for wave in waves}
     for wave in waves:
         legs = legs_by_wave.get(wave["id"]) or []
         color = _visible(TIMEFRAME_COLORS.get(wave["timeframe"], palette["text"]), palette)
-        offset_x = _label_depth(wave, by_id) * LABEL_CHAR_PT
-        offset_y = LABEL_UPPER_OFFSET_PT if wave["id"] in upper_ids else LABEL_OFFSET_PT
+        if wave.get("compose"):
+            mode = wave["compose_mode"]
+            offset_x = 2 * LABEL_CHAR_PT if mode in ("mono", "junction") else 0.0
+            offset_y = (2 if mode in ("leg", "junction") else 1) * LINE_PT
+        else:
+            offset_x = _label_depth(wave, by_id) * LABEL_CHAR_PT
+            offset_y = LABEL_UPPER_OFFSET_PT if wave["id"] in upper_ids else LABEL_OFFSET_PT
         for leg in legs:
             if leg["seq"] == 0 or not leg["label"]:
                 continue
@@ -521,24 +607,35 @@ def _draw_labels(axes, waves, legs_by_wave, palette, upper_ids=frozenset()):
                           fontsize=7, color=color, zorder=7)
 
 
-def _draw_names(axes, waves, legs_by_wave, palette, params, upper_ids=frozenset()):
-    """波浪名、名次与波型标在该波浪最后一个枢轴的 label 外侧，居中对齐。
+def _pattern_label(name):
+    """pattern 的中文名；未注册或没有 label 时回退英文名，避免绘图报错。"""
+    pattern = pt.PATTERNS.get(name)
+    label = getattr(pattern, "label", None) if pattern is not None else None
+    return label or str(name)
 
-    固定行位：高点上排 / 低点下排时，本级 name 占第 3~4 行，上级 name 占第 5~6 行；
-    子浪的名字在相同枢轴上向右让一个名字宽度，不再做相对位置计算。
-    """
+
+def _draw_names(axes, waves, legs_by_wave, palette, params, upper_ids=frozenset()):
+    """每条波浪独立显示名字；组合 name 从结束点向右显示，按类型占第 3/4/5/6 行。"""
     by_id = {wave["id"]: wave for wave in waves}
     for wave in waves:
         legs = legs_by_wave.get(wave["id"]) or []
         if not legs:
             continue
         parts = []
-        if "name" in params:
-            # id 与名次分行：名次为该窗口内的得分排名（R1 即第一），子浪不参与排名
-            rank = "-" if wave["rank"] is None else wave["rank"]
-            parts.append(f"#{wave['id']} R{rank}")
-        if "pattern" in params:
-            parts.append(str(wave["pattern"]))
+        if wave.get("compose"):
+            # 每个组合都有独立 id，名字逐条显示，不与其它组合合并
+            if "name" in params or "pattern" in params:
+                prefix = {"junction": "J", "wave": "W", "leg": "L"}.get(
+                    wave.get("compose_mode"), "M")
+                pattern_label = _pattern_label(wave["pattern"])
+                parts.append(f"#{prefix}{wave['id']} {pattern_label}")
+        else:
+            if "name" in params:
+                # id 与名次分行：名次为该窗口内的得分排名（R1 即第一），子浪不参与排名
+                rank = "-" if wave["rank"] is None else wave["rank"]
+                parts.append(f"#{wave['id']} R{rank}")
+            if "pattern" in params:
+                parts.append(_pattern_label(wave["pattern"]))
         if not parts:
             continue
         end = legs[-1]
@@ -546,18 +643,24 @@ def _draw_names(axes, waves, legs_by_wave, palette, params, upper_ids=frozenset(
         # 最后一段上涨 → 结束在高点，名字写在 label 上方；下跌 → 写在 label 下方
         rising = (end["direction"] == "up") if end["direction"] else (
             previous is not None and end["price"] >= previous["price"])
-        offset = (NAME_UPPER_OFFSET_PT if wave["id"] in upper_ids else NAME_OFFSET_PT)
-        # 子浪的名字向右让开父浪的名字
-        offset_x = _label_depth(wave, by_id) * NAME_CHAR_PT
+        if wave.get("compose"):
+            row = {"wave": 3, "mono": 4, "leg": 5, "junction": 6}[wave["compose_mode"]]
+            offset = row * LINE_PT
+            offset_x = 0.0
+        else:
+            offset = NAME_UPPER_OFFSET_PT if wave["id"] in upper_ids else NAME_OFFSET_PT
+            # 子浪的名字向右让开父浪的名字
+            offset_x = _label_depth(wave, by_id) * NAME_CHAR_PT
         color = _visible(TIMEFRAME_COLORS.get(wave["timeframe"], palette["text"]), palette)
         axes.annotate("\n".join(parts), (_naive(end["time"]), end["price"]),
                       textcoords="offset points",
                       xytext=(offset_x, offset if rising else -offset),
-                      ha="center", va="bottom" if rising else "top",
+                      ha="left" if wave.get("compose") else "center",
+                      va="bottom" if rising else "top",
                       fontsize=7, linespacing=1.3, color=color, zorder=8)
 
 
-def _snap_legs(legs, frame, timeframe):
+def snap_legs(legs, frame, timeframe):
     """把上级周期的枢轴横坐标对齐到本周期真正产生该极值的 K 线。
 
     上级枢轴时间是它自己那根 K 线的开盘时间，极值实际由内部某根更细的 K 线产生
@@ -606,24 +709,29 @@ def _ancestor_drawn(wave, by_id, drawn):
     return False
 
 
-def _save(figure, axes, times, path, title, palette):
-    figure.patch.set_facecolor(palette["figure"])
+def _style_axes(axes, times, palette, title=None, xlabel="时间（UTC）", ylabel="price",
+                legend=True):
+    """统一的坐标轴样式：标题/标签/网格/图例/时间刻度。"""
     axes.set_facecolor(palette["axes"])
-    axes.set_title(title, color=palette["text"], fontsize=10)
-    axes.set_xlabel("时间（UTC）", color=palette["text"])
-    axes.set_ylabel("price", color=palette["text"])
+    if title:
+        axes.set_title(title, color=palette["text"], fontsize=10)
+    if xlabel:
+        axes.set_xlabel(xlabel, color=palette["text"])
+    if ylabel:
+        axes.set_ylabel(ylabel, color=palette["text"])
     axes.grid(alpha=0.2, color=palette["grid"])
     for spine in axes.spines.values():
         spine.set_color(palette["grid"])
-    handles, labels = axes.get_legend_handles_labels()
-    if handles:
-        axes.legend(loc="upper left", facecolor=palette["axes"],
-                    edgecolor=palette["grid"], labelcolor=palette["text"], fontsize=8)
+    if legend:
+        handles, labels = axes.get_legend_handles_labels()
+        if handles:
+            axes.legend(loc="upper left", facecolor=palette["axes"],
+                        edgecolor=palette["grid"], labelcolor=palette["text"], fontsize=8)
     _format_time_axis(axes, times, palette)
-    # 标题与坐标轴文字是最后才加的，再排一次版，避免顶部标题/底部时间刻度被裁掉
-    figure.tight_layout()
-    # 直接覆盖旧文件时 NTFS 的“隧道效应”会让文件沿用最初的创建时间（删掉同名文件后立刻重建也一样），
-    # 所以先写到临时文件再原子替换，创建时间与修改时间才是本次生成时间
+
+
+def _write_figure(figure, path, palette):
+    """原子替换写出：直接覆盖旧文件时 NTFS 的“隧道效应”会让文件沿用最初的创建时间。"""
     temp = path.with_name(path.name + ".tmp")
     figure.savefig(temp, dpi=DPI, facecolor=palette["figure"], format="png")
     plt.close(figure)
@@ -634,6 +742,14 @@ def _save(figure, axes, times, path, title, palette):
             temp.unlink()
         raise OSError(f"无法覆盖 {path.name}（可能正被看图程序占用）：{exc}") from exc
     logger.info("波浪图已写入 %s", path)
+
+
+def _save(figure, axes, times, path, title, palette):
+    figure.patch.set_facecolor(palette["figure"])
+    _style_axes(axes, times, palette, title=title)
+    # 标题与坐标轴文字是最后才加的，再排一次版，避免顶部标题/底部时间刻度被裁掉
+    figure.tight_layout()
+    _write_figure(figure, path, palette)
 
 
 def _draw_figure(conn, source, config, timeframe, waves, frame, start, end,
@@ -656,7 +772,7 @@ def _draw_figure(conn, source, config, timeframe, waves, frame, start, end,
     legs_by_wave = {wave["id"]: load_legs(conn, source, wave["id"]) for wave in drawn}
     # 上级周期的枢轴按开盘时间记录，画到本周期图上要对齐到真正产生极值的那根 K 线
     for wave in overlay:
-        legs_by_wave[wave["id"]] = _snap_legs(legs_by_wave[wave["id"]], frame,
+        legs_by_wave[wave["id"]] = snap_legs(legs_by_wave[wave["id"]], frame,
                                               wave["timeframe"])
     parents = ({wave["id"]: load_parent(conn, source, wave) for wave in waves}
                if "rect" in params else {})
@@ -669,8 +785,13 @@ def _draw_figure(conn, source, config, timeframe, waves, frame, start, end,
                     _rect_style(config, palette))
     # 上级波浪先画（固定 2px），本周期的波浪压在它上层；图例按来源各出一条
     if overlay:
-        _draw_wave_lines(axes, overlay, legs_by_wave, palette, width=2.0,
+        upper_tops = [wave for wave in overlay if wave["parent_wave_id"] is None]
+        upper_kids = [wave for wave in overlay if wave["parent_wave_id"] is not None]
+        _draw_wave_lines(axes, upper_tops, legs_by_wave, palette, width=2.0,
                          label=f"{overlay[0]['timeframe']} 波浪（rank=1，2px）")
+        # MultiWave 的递归子浪同样要画，否则叠加时只看得到第一层；线宽按 layer 递减
+        if upper_kids:
+            _draw_wave_lines(axes, upper_kids, legs_by_wave, palette)
     tops = [wave for wave in waves if wave["parent_wave_id"] is None]
     kids = [wave for wave in waves if wave["parent_wave_id"] is not None]
     if kids:
@@ -708,6 +829,75 @@ def _open_image(path):
             logger.warning("没有可用的打开方式: %s", path)
     except OSError as exc:
         logger.warning("无法打开 %s: %s", path, exc)
+
+
+def render_compose(conn, source, config, timeframe, params, range_spec=None):
+    """把 wave_compose 里的组合波浪单独画成一张图（不与常规波浪图混在一起）。
+
+    组合波浪不参与 rank 排名，因此不套用 --top；只要窗口内完整的组合浪全部画出。
+    文件名带 _compose 后缀，可控参数与常规图一致（zigzag / label / name / pattern）。
+    """
+    waves = load_compose_waves(conn, timeframe)
+    if not waves:
+        logger.info("%s 没有组合波浪，跳过组合图", timeframe)
+        return []
+    bars = load_bars(config, timeframe, None, None)
+    if bars.empty:
+        logger.warning("%s 没有可用的 K 线", timeframe)
+        return []
+    delta = common.tf_delta(timeframe)
+    if range_spec:
+        start, end = common.parse_range(range_spec, timeframe)
+        start = start or bars["open_time"].iloc[0]
+        end = end or bars["open_time"].iloc[-1] + delta
+        frame = bars[(bars["open_time"] >= start)
+                     & (bars["open_time"] < end)].reset_index(drop=True)
+        if frame.empty:
+            logger.warning("范围内没有 K 线，无法画组合图")
+            return []
+        waves = [wave for wave in waves
+                 if pd.Timestamp(wave["start_time"]) >= start
+                 and pd.Timestamp(wave["end_time"]) <= end]
+    else:
+        frame = _centered_bars(bars, waves, page_bars(config), timeframe)
+    if not waves:
+        logger.info("窗口内没有完整的组合波浪，跳过组合图")
+        return []
+
+    times = frame["open_time"].dt.tz_convert("UTC").dt.tz_localize(None)
+    palette = _palette(config)
+    figure, axes = plt.subplots(figsize=(16, 7))
+    _draw_candles(axes, frame, times, palette)
+    if "zigzag" in params:
+        _draw_zigzag(axes, source, timeframe, frame["open_time"].iloc[0],
+                     frame["open_time"].iloc[-1] + delta, palette)
+
+    half = delta / 2
+    low, high = float(frame["low"].min()), float(frame["high"].max())
+    padding = (high - low) * 0.03
+    axes.set_xlim(_naive(times.iloc[0] - half), _naive(times.iloc[-1] + half))
+    axes.set_ylim(low - padding * 6, high + padding * 7)
+
+    legs_by_wave = {wave["id"]: load_compose_legs(conn, source, wave["id"])
+                    for wave in waves}
+    _draw_wave_lines(axes, waves, legs_by_wave, palette,
+                     label=f"{timeframe} 组合波浪（wave_compose）")
+    if "label" in params:
+        _draw_labels(axes, waves, legs_by_wave, palette)
+    if "name" in params or "pattern" in params:
+        _draw_names(axes, waves, legs_by_wave, palette, params)
+    figure.tight_layout()
+    figure.canvas.draw()
+
+    window_start = frame["open_time"].iloc[0]
+    window_end = frame["open_time"].iloc[-1] + delta
+    tag = (f"{_naive(window_start).strftime('%Y%m%d%H%M')}"
+           f"-{_naive(window_end).strftime('%Y%m%d%H%M')}")
+    path = Path(common.output_paths(config)["figure_dir"]) / f"{timeframe}_{tag}_compose.png"
+    title = (f"{config['pair']} {timeframe} 组合波浪"
+             f"（{len(waves)} 条，K线 {len(frame)} 根）")
+    _save(figure, axes, times, path, title, palette)
+    return [str(path)]
 
 
 def render(conn, source, config, timeframe=None, figure_ids=None, params=(), top=1,
@@ -850,13 +1040,21 @@ def render(conn, source, config, timeframe=None, figure_ids=None, params=(), top
     if "up" in params:
         if timeframe in order and order.index(timeframe) + 1 < len(order):
             upper_tf = order[order.index(timeframe) + 1]
-            upper = [wave for wave in load_waves(conn, upper_tf) if wave["rank"] == 1]
-            logger.info("叠加 %s 的 rank=1 波浪 %d 条", upper_tf, len(upper))
+            tops = [wave for wave in load_waves(conn, upper_tf) if wave["rank"] == 1]
+            # MultiWave 的详细结构在子浪行里（parent_wave_id 指向本浪），一并取出才能画出各层
+            children = load_children(conn, [wave["id"] for wave in tops])
+            upper = tops + children
+            logger.info("叠加 %s 的 rank=1 波浪 %d 条（含子浪 %d 条）",
+                        upper_tf, len(tops), len(children))
         else:
             logger.warning("%s 没有更粗的周期，--params up 不叠加", timeframe)
 
+    # --params wavecompose：组合波浪单独出一张图，不参与上面的 rank / 分页逻辑
+    compose_figures = (render_compose(conn, source, config, timeframe, params, range_spec)
+                       if "wavecompose" in params else [])
+
     if not pending:
-        return []
+        return compose_figures
 
     written = []
     for label, chosen, path, frame, window_start, window_end in pending:
@@ -867,8 +1065,251 @@ def render(conn, source, config, timeframe=None, figure_ids=None, params=(), top
         _draw_figure(conn, source, config, timeframe, chosen, frame, window_start, window_end,
                      path, palette, params, label, overlay)
         written.append(str(path))
+    written.extend(compose_figures)
 
     if "open" in params:
         for path in written:
             _open_image(path)
     return written
+
+
+def _forecast_paths(rows):
+    """从 path_json 解析每个候选的完整点序列。"""
+    paths = []
+    for row in rows:
+        raw = row.get("path_json")
+        paths.append(json.loads(raw) if raw else [])
+    return paths
+
+
+def _forecast_series(config, timeframe, bars, paths):
+    """预测图的公共横轴：历史 K 线与预测区边界，密度与常规图一致。"""
+    delta = common.tf_delta(timeframe)
+    page = page_bars(config)
+    last_bar = bars["open_time"].iloc[-1]
+    # 预测区右边界：实际画出的最后一个预测枢轴之后再留 30 根给“波浪名”；
+    # 终点区间上界是可行采样的外沿，可能远晚于实际画出的路径，不用它当右边界。
+    latest = last_bar
+    for path in paths:
+        if path:
+            latest = max(latest, _stamp(path[-1]["time"]))
+    forecast_end = latest + delta * 30
+    span = (_naive(forecast_end) - _naive(last_bar)).total_seconds()
+    n_forecast = max(int(np.ceil(span / delta.total_seconds())), 6)
+    n_hist = max(page - n_forecast, 60)
+    history = bars.tail(n_hist).reset_index(drop=True)
+    times = history["open_time"].dt.tz_convert("UTC").dt.tz_localize(None)
+    return history, times, delta, forecast_end
+
+
+def _forecast_base(axes, source, config, timeframe, history, times, delta, forecast_end,
+                   palette):
+    """公共底座：K 线、zigzag 细线、横轴范围。"""
+    _draw_candles(axes, history, times, palette)
+    _draw_zigzag(axes, source, timeframe, history["open_time"].iloc[0],
+                 history["open_time"].iloc[-1] + delta, palette)
+    axes.set_xlim(_naive(times.iloc[0] - delta / 2), _naive(forecast_end))
+
+
+def _forecast_legs(path):
+    """最后一个已确认枢轴之后的部分：第一个点 + legs_needed 个预测枢轴。"""
+    split = 0
+    for index, point in enumerate(path):
+        if not point.get("predicted", point.get("id") is None):
+            split = index
+    return path[split:]
+
+
+def _forecast_chain(axes, path, timeframe, palette):
+    """已确认的腿链：实线，作为预测的起点（各候选共用同一段）。"""
+    prefix = [point for point in path
+              if not point.get("predicted", point.get("id") is None)]
+    if not prefix:
+        return
+    chain_x = [_naive(_stamp(point["time"])) for point in prefix]
+    chain_y = [float(point["price"]) for point in prefix]
+    axes.plot(chain_x, chain_y, color=palette["text"], linewidth=1.6, zorder=5,
+              label=f"{timeframe} 已确认腿（{len(prefix) - 1} 条）")
+
+
+def _forecast_label(row):
+    """候选波型的中文名；未注册时回退英文名。"""
+    return pt.PATTERNS[row["pattern"]].label if row["pattern"] in pt.PATTERNS \
+        else row["pattern"]
+
+
+def _draw_forecast_wave(axes, position, row, path, palette):
+    """画一条候选预测波浪（1px 虚线 + 名字），返回它的颜色；路径不足时返回 None。"""
+    color = FORECAST_COLORS[position % len(FORECAST_COLORS)]
+    label = _forecast_label(row)
+    legs = _forecast_legs(path)
+    if len(legs) < 2:
+        return None
+    line_x = [_naive(_stamp(point["time"])) for point in legs]
+    line_y = [float(point["price"]) for point in legs]
+    axes.plot(line_x, line_y, color=color, linewidth=1.0, linestyle="--", zorder=6,
+              label=f"#{position + 1} {label} {row['weight']:.0%}"
+                    f"（还差 {row['legs_needed']} 腿）")
+    # 名字从该候选最后一个预测枢轴向右 left 对齐；多个候选终点重叠时按名次上下错开
+    end_x, end_y = line_x[-1], line_y[-1]
+    shift = 6 + (position // 2) * 10
+    up = position % 2 == 0
+    axes.annotate(f"#{position + 1} {label} {row['weight']:.0%}",
+                  (end_x, end_y), textcoords="offset points",
+                  xytext=(8, shift if up else -shift), ha="left",
+                  va="bottom" if up else "top",
+                  fontsize=7, color=color, zorder=8,
+                  bbox={"boxstyle": "round,pad=0.15", "facecolor": palette["axes"],
+                        "edgecolor": "none", "alpha": 0.55})
+    return color
+
+
+def _forecast_ylim(axes, history, rows, paths):
+    """纵轴范围：历史 K 线 + 实际画出的路径 + 下一枢轴区间 + 否定价。"""
+    low, high = float(history["low"].min()), float(history["high"].max())
+    for row, path in zip(rows, paths):
+        for point in path:
+            low, high = min(low, float(point["price"])), max(high, float(point["price"]))
+        low = min(low, float(row["next_price_lo"]), float(row["invalidate_price"]))
+        high = max(high, float(row["next_price_hi"]), float(row["invalidate_price"]))
+    padding = (high - low) * 0.06
+    axes.set_ylim(low - padding * 4, high + padding * 4)
+
+
+def _draw_invalidations(axes, invalidation):
+    """否定价：相同价格合并成一条点线，标注列出所有共用它的候选。"""
+    for group_index, group in enumerate(sorted(invalidation.values(),
+                                               key=lambda item: item["price"])):
+        price = group["price"]
+        first_position, first_label, color = group["members"][0]
+        others = " / ".join(f"#{position + 1} {label}"
+                            for position, label, _ in group["members"][1:])
+        text = f"#{first_position + 1} 否定 {price:.1f} {first_label}"
+        if others:
+            text += f" / {others}"
+        # 标注放到左侧相对空旷的区域，并写明是哪条（几条）预测波浪的否定价
+        axes.axhline(price, color=color, linewidth=0.8, linestyle=":", alpha=0.6, zorder=2)
+        invalidate_shift = 3 + (group_index // 2) * 9
+        invalidate_up = group_index % 2 == 0
+        axes.annotate(text, (axes.get_xlim()[0], price),
+                      textcoords="offset points",
+                      xytext=(4, invalidate_shift if invalidate_up else -invalidate_shift),
+                      ha="left", va="bottom" if invalidate_up else "top",
+                      fontsize=6, color=color, alpha=0.9, zorder=8)
+
+
+def render_forecast(conn, source, config, timeframe, forecasts, top=3):
+    """把 waveforecast 的候选波型单独画成一张图（实线历史 + 虚线预测）。
+
+    - K 线密度与常规图一致：一张图仍是 draw.bars 根 K 线的宽度，右侧只按预测段
+      需要的根数延长画布，避免少量 K 线被拉伸得比其它图稀疏；
+    - 已确认的腿链画实线；每个候选波型按 path_json 从最后一个已确认枢轴起画出
+      legs_needed 条 1px 虚线腿（每个预测枢轴一个折点），而不是笼统地连到终点；
+    - 预测波浪名从该候选最后一个预测枢轴向右 left 对齐，重叠时上下错开；
+      右侧额外留出名字宽度，让预测部分整体更居中；
+    - 否定价格用点线标出，提示写在左侧并带上是哪条预测波浪的否定价。
+    文件名形如 15m_202612230400-202612230730_forecast.png，与常规图、组合图分开。
+    """
+    if not forecasts:
+        logger.info("%s 没有预测结果，跳过预测图", timeframe)
+        return []
+
+    rows = sorted(forecasts, key=lambda item: item["weight"], reverse=True)
+    rows = rows[:max(int(top), 1)]
+    bars = load_bars(config, timeframe, None, None)
+    if bars.empty:
+        logger.warning("%s 没有可用的 K 线，无法画预测图", timeframe)
+        return []
+
+    paths = _forecast_paths(rows)
+    history, times, delta, forecast_end = _forecast_series(config, timeframe, bars, paths)
+    palette = _palette(config)
+    figure, axes = plt.subplots(figsize=(16, 7))
+    _forecast_base(axes, source, config, timeframe, history, times, delta, forecast_end,
+                   palette)
+    _forecast_ylim(axes, history, rows, paths)
+    _forecast_chain(axes, next((path for path in paths if path), []), timeframe, palette)
+
+    # 多个候选的否定价可能完全相同；按价格分组，最后每个价格只画一条线并列出所有候选
+    invalidation = {}
+    for position, (row, path) in enumerate(zip(rows, paths)):
+        color = _draw_forecast_wave(axes, position, row, path, palette)
+        if color is None:
+            continue
+        price = float(row["invalidate_price"])
+        group = invalidation.setdefault(round(price, 6), {"price": price, "members": []})
+        group["members"].append((position, _forecast_label(row), color))
+    _draw_invalidations(axes, invalidation)
+
+    window_start = _stamp(rows[0]["window_start"])
+    window_end = _stamp(rows[0]["window_end"])
+    tag = (f"{_naive(window_start).strftime('%Y%m%d%H%M')}"
+           f"-{_naive(window_end).strftime('%Y%m%d%H%M')}")
+    path_out = Path(common.output_paths(config)["figure_dir"]) / \
+        f"{timeframe}_{tag}_forecast.png"
+    title = (f"{config['pair']} {timeframe} 波浪预测（top{len(rows)}，"
+             f"上级 {rows[0]['parent_tf']}，as_of {rows[0]['as_of']}）")
+    _save(figure, axes, times, path_out, title, palette)
+    return [str(path_out)]
+
+
+def render_forecast_grid(conn, source, config, timeframe, forecasts, top=3, columns=2):
+    """把 top 个候选波型画进同一个图片文件：每个候选一个小的 K 线子图。
+
+    每行 columns 个（默认 2 个），例如 5 个候选就是 3 行、最后一行的多余位置留空。
+    子图共用同一段 K 线与横轴，只画该候选自己的虚线路径与否定价。
+    文件名形如 15m_202612230400-202612230730_forecast_multi.png。
+    """
+    if not forecasts:
+        logger.info("%s 没有预测结果，跳过预测图", timeframe)
+        return []
+
+    rows = sorted(forecasts, key=lambda item: item["weight"], reverse=True)
+    rows = rows[:max(int(top), 1)]
+    bars = load_bars(config, timeframe, None, None)
+    if bars.empty:
+        logger.warning("%s 没有可用的 K 线，无法画预测图", timeframe)
+        return []
+
+    paths = _forecast_paths(rows)
+    history, times, delta, forecast_end = _forecast_series(config, timeframe, bars, paths)
+    palette = _palette(config)
+
+    count = len(rows)
+    columns = max(int(columns), 1)
+    line_count = int(np.ceil(count / columns))
+    figure, grid = plt.subplots(line_count, columns,
+                                figsize=(15, 3.6 * line_count), squeeze=False)
+    figure.patch.set_facecolor(palette["figure"])
+    for index in range(line_count * columns):
+        axes = grid[index // columns][index % columns]
+        if index >= count:
+            axes.axis("off")                       # 最后一行不足 columns 个时留空
+            continue
+        row, path = rows[index], paths[index]
+        _forecast_base(axes, source, config, timeframe, history, times, delta,
+                       forecast_end, palette)
+        _forecast_ylim(axes, history, [row], [path])
+        _forecast_chain(axes, path, timeframe, palette)
+        color = _draw_forecast_wave(axes, index, row, path, palette)
+        if color is not None:
+            price = float(row["invalidate_price"])
+            _draw_invalidations(axes, {round(price, 6): {
+                "price": price, "members": [(index, _forecast_label(row), color)]}})
+        _style_axes(axes, times, palette,
+                    title=f"#{index + 1} {_forecast_label(row)} {row['weight']:.0%}"
+                          f"（还差 {row['legs_needed']} 腿）",
+                    xlabel=None, legend=False)
+
+    window_start = _stamp(rows[0]["window_start"])
+    window_end = _stamp(rows[0]["window_end"])
+    tag = (f"{_naive(window_start).strftime('%Y%m%d%H%M')}"
+           f"-{_naive(window_end).strftime('%Y%m%d%H%M')}")
+    path_out = Path(common.output_paths(config)["figure_dir"]) / \
+        f"{timeframe}_{tag}_forecast_multi.png"
+    figure.suptitle(f"{config['pair']} {timeframe} 波浪预测（top{count}，"
+                    f"上级 {rows[0]['parent_tf']}，as_of {rows[0]['as_of']}）",
+                    color=palette["text"], fontsize=12)
+    figure.tight_layout()
+    _write_figure(figure, path_out, palette)
+    return [str(path_out)]

@@ -8,6 +8,7 @@ class TripleThree5(FractalPattern):
     """三重三（w-x-y-x-z）：三段调整由两条更小的连接浪串起来，整体横向。"""
 
     name = "triple_three_5"
+    label = "三重三"
     category = "corrective"
     extends = "fractal"
     is_elliot = True

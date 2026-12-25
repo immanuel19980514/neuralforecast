@@ -15,6 +15,7 @@ class ImpulseN(ZigZagN):
     """
 
     name = "impulse_n"
+    label = "推动N"
     category = "impulse"
     leg_count = None
     is_elliot = False

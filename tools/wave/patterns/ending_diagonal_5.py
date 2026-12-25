@@ -8,6 +8,7 @@ class EndingDiagonal5(FractalPattern):
     """终结楔形：4 浪与 1 浪重叠，且逐段收缩。"""
 
     name = "ending_diagonal_5"
+    label = "终结楔形"
     extends = "fractal"
     category = "impulse"
     is_elliot = True

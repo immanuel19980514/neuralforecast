@@ -8,6 +8,7 @@ class ExpandingTriangle5(ExpandingTriangleN):
     """扩张三角形（喇叭形）：五浪 abcde，每一条 leg 都比前一条长。"""
 
     name = "expanding_triangle_5"
+    label = "扩张三角形5"
     category = "corrective"
     extends = "expanding_triangle_n"
     is_elliot = True

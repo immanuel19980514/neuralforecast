@@ -8,6 +8,7 @@ class RunningFlat3(FractalPattern):
     """奔走型平台：b 越过 a 终点创新高，c 不破 a 起点，整体仍沿原方向推进。"""
 
     name = "running_flat_3"
+    label = "奔走型平台"
     category = "corrective"
     extends = "fractal"
     is_elliot = True

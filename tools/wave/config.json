@@ -41,6 +41,7 @@
     // 二者是「或」：即使分数低于阈值，只要进了 top_k 也会保留，保证 --top 3 有东西可画。
     "top_k": 3,                           // 每个父浪 leg 保留的合格候选的波型数量，默认10
     "score_threshold": 0.70,              // 超出 top_k 之后的最低分；null = 关闭阈值
+    "compose_threshold": 0.60,            // wavecompose：组合波浪（wave / junction / leg / mono）命中波型得分需大于该值才写入 wave_compose
 
     // 同窗口候选的相对概率：softmax(score / temperature)。
     // 越小越尖锐（top1 概率越高）；0.10 时 0.1 分的差距约对应 2.7 倍概率比。

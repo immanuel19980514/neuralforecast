@@ -51,8 +51,11 @@ def close_logging():
         logger.removeHandler(handler)
 
 
-def run(config_path, timeframes=None, erase=False):
-    """erase=True 时先清理对齐起点之后的非锁定枢轴，再从头重算。"""
+def run(config_path, timeframes=None, erase=False, update=1):
+    """erase=True 时先清理对齐起点之后的非锁定枢轴，再从头重算。
+
+    update：整窗重算时的更新标记（1~5），已有枢轴保留并更新，新枢轴写入该值。
+    """
     config = data.load_config(config_path)
     selected = list(config["timeframes"])
     if timeframes:
@@ -77,19 +80,13 @@ def run(config_path, timeframes=None, erase=False):
         for timeframe in selected:
             bars[timeframe] = data.load_bars(config, timeframe)
 
-        # --erase：从各周期共同覆盖的起点清理非锁定枢轴，
-        # 起点作为 sync 的 seed 上限，保证从清理处之前开始重算
+        # --erase：从各周期共同覆盖的起点清理非锁定枢轴
         seed_limit = pivots.erase(conn, selected, bars) if erase else None
 
-        # 先按"最后一个枢轴点"判断上下级对齐关系：需要回退的一方截断到共同枢轴，
-        # 之后 sync 从该点重算；无法对齐的一对跳过中间周期，尝试跨级对齐。
-        # --erase 已把各周期共同覆盖起点之后的枢轴全部清空，各级都从该起点重算，
-        # 父子天然对齐；此时再拿残留的旧"最后枢轴"做对齐裁剪只会误判取数不足。
-        if erase:
-            ordered = sorted(selected, key=lambda tf: data.TIMEFRAME_MINUTES[tf], reverse=True)
-            pairs = list(zip(ordered, ordered[1:]))
-        else:
-            pairs = pivots.build_alignment(conn, config, selected, bars)
+        # 各周期都从 K 线窗口起点整窗重算，不再按"最后枢轴"做对齐/回退；
+        # 这里只需要建立粗 -> 细的父子配对，父级算完后把枢轴注入子级作为锚点。
+        ordered = sorted(selected, key=lambda tf: data.TIMEFRAME_MINUTES[tf], reverse=True)
+        pairs = list(zip(ordered, ordered[1:]))
 
         stats = {}
         parent_map = {child: parent for parent, child in pairs}
@@ -98,7 +95,7 @@ def run(config_path, timeframes=None, erase=False):
                                 reverse=True):
             stats[timeframe] = pivots.sync(
                 conn, config, timeframe, bars[timeframe], seed_limit=seed_limit,
-                parent=parent_map.get(timeframe),
+                parent=parent_map.get(timeframe), update=update,
             )
 
         figures = chart.render(conn, config, selected, bars)
@@ -106,6 +103,7 @@ def run(config_path, timeframes=None, erase=False):
         detail = {
             "erase_anchor": seed_limit,
             "pivots_inserted": {tf: stats[tf]["inserted"] for tf in selected},
+            "pivots_updated": {tf: stats[tf]["updated"] for tf in selected},
             "parent_anchors_injected": {tf: stats[tf]["injected"] for tf in selected},
             "pending": {tf: (stats[tf]["pending"] or {}).get("probability")
                         for tf in selected},
@@ -133,8 +131,12 @@ def main(argv=None):
     parser.add_argument("--erase", action="store_true",
                         help="从各周期共同覆盖的起点清理所有非锁定枢轴后重算"
                              "（锁定枢轴始终保留）")
+    parser.add_argument("--update", type=int, choices=(1, 2, 3, 4, 5), default=1,
+                        help="从当前数据窗口起点整窗重算，已有枢轴保留并更新、"
+                             "不存在则新增；同时取 config 里 zigzag.default.update 的第 N 组"
+                             "参数（超出取最后一组），新增枢轴的 update 字段也写入该值（默认 1）")
     args = parser.parse_args(argv)
-    run(args.config, timeframes=args.timeframes, erase=args.erase)
+    run(args.config, timeframes=args.timeframes, erase=args.erase, update=args.update)
 
 
 if __name__ == "__main__":

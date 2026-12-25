@@ -11,6 +11,7 @@ class ExpandingTriangleN(FractalPattern):
     """
 
     name = "expanding_triangle_n"
+    label = "扩张三角形N"
     category = "corrective"
     extends = "fractal"
     is_elliot = False

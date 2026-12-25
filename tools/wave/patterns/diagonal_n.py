@@ -16,6 +16,7 @@ class DiagonalN(FractalPattern):
     """
 
     name = "diagonal_n"
+    label = "楔形N"
     category = "impulse"
     extends = "fractal"
     is_elliot = False

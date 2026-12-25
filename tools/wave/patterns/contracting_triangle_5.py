@@ -8,6 +8,7 @@ class ContractingTriangle5(ContractingTriangleN):
     """收敛三角形：五浪 abcde，每一条 leg 都比前一条短。"""
 
     name = "contracting_triangle_5"
+    label = "收敛三角形5"
     category = "corrective"
     extends = "contracting_triangle_n"
     is_elliot = True

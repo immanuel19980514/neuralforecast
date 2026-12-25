@@ -16,6 +16,7 @@ class TruncatedFifth5(Impulse5):
     """
 
     name = "truncated_fifth_5"
+    label = "失败第五浪"
     extends = "impulse_5"
     category = "impulse"
     is_elliot = True

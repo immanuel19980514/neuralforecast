@@ -36,7 +36,6 @@ CREATE INDEX IF NOT EXISTS idx_kline_tf_pending ON kline (timeframe, is_pending)
 CREATE TABLE IF NOT EXISTS pivot (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     timeframe     TEXT    NOT NULL,
-    seq           INTEGER NOT NULL,             -- 该周期内按时间的序号（1 起）
     kind          TEXT    NOT NULL CHECK (kind IN ('high', 'low')),
     pivot_time    TEXT    NOT NULL,             -- 枢轴所在 K 线开盘时间
     price         REAL    NOT NULL,
@@ -48,11 +47,40 @@ CREATE TABLE IF NOT EXISTS pivot (
     confirm_time  TEXT,                         -- 确认该枢轴的 K 线时间（non-repainting 的证据）
     anchor_tf     TEXT,                         -- 源头注入周期：父级枢轴注入子周期时记录最初的注入方（30m->15m->5m 记 30m）
     locked        INTEGER NOT NULL DEFAULT 0,   -- 1=锁定：不允许删除或改写（由波浪工具写入维护）
+    "update"      INTEGER NOT NULL DEFAULT 1,   -- 新增枢轴时的更新标记（1~5）
+    update_at     TEXT,                         -- 最近一次修改该枢轴的时间（UTC ISO8601）
     created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     UNIQUE (timeframe, pivot_time)
 );
 CREATE INDEX IF NOT EXISTS idx_pivot_tf_time ON pivot (timeframe, pivot_time);
 CREATE INDEX IF NOT EXISTS idx_pivot_tf_conf ON pivot (timeframe, is_confirmed);
+
+-- 未确认枢轴的候选快照：每次运行记录一条，供回溯“候选最终是否被确认”与特征分布。
+-- 只记录，不参与识别；outcome 在后续运行中被回填。
+CREATE TABLE IF NOT EXISTS pivot_candidate (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    timeframe            TEXT    NOT NULL,
+    as_of                TEXT    NOT NULL,      -- 本次计算的运行时间（UTC）
+    kind                 TEXT    NOT NULL CHECK (kind IN ('high', 'low')),
+    pivot_time           TEXT    NOT NULL,      -- 候选极值所在 K 线开盘时间
+    price                REAL    NOT NULL,
+    last_pivot_id        INTEGER,               -- 上一已确认枢轴（软引用）
+    bars_since           INTEGER,               -- 候选极值到最新 K 线的根数
+    need                 REAL,                  -- 确认所需反转幅度（n×ATR）
+    rev_ratio            REAL,                  -- 已反转幅度 / need
+    age_ratio            REAL,                  -- 存活根数 / depth
+    ext_ratio            REAL,                  -- 与上一枢轴价差 / need
+    probability          REAL,                  -- 当时的确认概率（与 pivot.probability 同口径）
+    outcome              TEXT    NOT NULL DEFAULT 'pending'
+                         CHECK (outcome IN ('pending', 'confirmed', 'rejected')),
+    outcome_pivot_id     INTEGER,               -- 确认后对应的 pivot.id（软引用）
+    outcome_confirm_time TEXT,                  -- 确认该枢轴的 K 线时间
+    created_at           TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_pivot_candidate
+    ON pivot_candidate (timeframe, kind, pivot_time);
+CREATE INDEX IF NOT EXISTS idx_pivot_candidate_tf
+    ON pivot_candidate (timeframe, outcome);
 
 -- 旧版本遗留表：波浪识别与 wave_pivot 关联已迁到 tools/wave，
 -- 由 _migrate 先把 wave.locked 落到 pivot.locked，再删除这两张表。
@@ -83,6 +111,12 @@ def _migrate(conn):
         conn.execute("ALTER TABLE pivot ADD COLUMN anchor_tf TEXT")
     if "locked" not in columns:
         conn.execute("ALTER TABLE pivot ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+    if "update" not in columns:
+        conn.execute('ALTER TABLE pivot ADD COLUMN "update" INTEGER NOT NULL DEFAULT 1')
+    if "update_at" not in columns:
+        conn.execute("ALTER TABLE pivot ADD COLUMN update_at TEXT")
+    if "seq" in columns:
+        conn.execute("ALTER TABLE pivot DROP COLUMN seq")
     _drop_legacy_wave_tables(conn)
     # kline 只保存枢轴所在的 K 线，is_pivot 恒为 1，已由 is_pending 取代
     kline_columns = {row["name"] for row in conn.execute("PRAGMA table_info(kline)")}

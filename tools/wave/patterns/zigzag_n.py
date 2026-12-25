@@ -17,6 +17,7 @@ class ZigZagN(FractalPattern):
     """
 
     name = "zigzag_n"
+    label = "锯齿N"
     category = "both"
     is_elliot = False
     leg_count = None                         # 任意奇数浪 ≥3

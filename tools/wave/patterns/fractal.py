@@ -10,6 +10,7 @@ class FractalPattern(WavePattern):
     """
 
     name = "fractal"
+    label = "分形"
     category = "both"
     is_elliot = False
     leg_count = None

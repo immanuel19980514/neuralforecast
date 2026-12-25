@@ -4,7 +4,6 @@
 继续计算，保证父级枢轴不被事后合并删除，并维护上下级分形约束。
 """
 
-import bisect
 import logging
 
 import numpy as np
@@ -16,15 +15,17 @@ import zigzag_custom
 logger = logging.getLogger("zigzag.pivots")
 
 
-def resolve_params(config, timeframe):
-    """全局默认参数 + 该周期覆盖参数。"""
-    base = dict(config["zigzag"]["default"])
-    override = dict(config["zigzag"].get("timeframes", {}).get(timeframe, {}) or {})
+def resolve_params(config, timeframe, update=1):
+    """按 --update 选第 N 组默认参数（1 起，超出取最后一组）；deviation 各周期共用。"""
+    section = config["zigzag"]["default"]
+    presets = list(section.get("update") or [])
+    if presets:
+        index = min(max(int(update), 1), len(presets)) - 1
+        params = dict(presets[index])
+    else:
+        params = {k: v for k, v in section.items() if k not in ("update", "deviation")}
 
-    deviation = dict(base.get("deviation", {}))
-    deviation.update(override.get("deviation", {}) or {})
-
-    params = {**base, **{k: v for k, v in override.items() if k != "deviation"}}
+    deviation = dict(section.get("deviation", {}))
     params["deviation"] = deviation
     params["depth"] = int(params.get("depth", 12))
     params["backstep"] = int(params.get("backstep", 3))
@@ -72,15 +73,6 @@ def _locked_times(conn, timeframe):
     return {row[0] for row in rows}
 
 
-def _renumber_seq(conn, timeframe):
-    """按时间重排 seq（erase 重算后可能与锁定枢轴交错）。"""
-    rows = conn.execute(
-        "SELECT id FROM pivot WHERE timeframe = ? ORDER BY pivot_time, id", (timeframe,)
-    ).fetchall()
-    conn.executemany("UPDATE pivot SET seq = ? WHERE id = ?",
-                     [(index, row["id"]) for index, row in enumerate(rows, start=1)])
-
-
 def parent_bar_span(parent):
     """父周期单根 K 线覆盖的时间跨度，单位分钟。 如5m 返回 5 分钟。"""
     return pd.Timedelta(minutes=data.TIMEFRAME_MINUTES[parent])
@@ -105,7 +97,7 @@ def _anchor_index(child_stamps, child_index, values, stamp, span, finder):
     return start + len(window) - 1 - int(finder(window[::-1]))
 
 
-def _prepare_anchors(conn, timeframe, bars, parent=None):
+def _prepare_anchors(conn, timeframe, bars, parent=None, update=1):
     """先注入父级枢轴，再合并锁定枢轴，返回 custom算法 计算使用的强制锚点。
 
     返回 (anchors, 新注入数量)。锚点先以 NULL deviation/confirm_time 落库，
@@ -157,16 +149,12 @@ def _prepare_anchors(conn, timeframe, bars, parent=None):
                                 "locked": True})
                 continue
             if existing is None:
-                seq = conn.execute(
-                    "SELECT COALESCE(MAX(seq), 0) + 1 AS s FROM pivot WHERE timeframe = ?",
-                    (timeframe,),
-                ).fetchone()["s"]
                 conn.execute(
                     """INSERT INTO pivot
-                       (timeframe, seq, kind, pivot_time, price, is_confirmed,
-                        probability, hh_ll, prev_pivot_id, deviation, confirm_time, anchor_tf)
-                       VALUES (?, ?, ?, ?, ?, 1, NULL, NULL, NULL, NULL, NULL, ?)""",
-                    (timeframe, seq, row["kind"], pivot_time, price, source_tf),
+                       (timeframe, kind, pivot_time, price, is_confirmed,
+                        probability, hh_ll, prev_pivot_id, deviation, confirm_time, anchor_tf, "update")
+                       VALUES (?, ?, ?, ?, 1, NULL, NULL, NULL, NULL, NULL, ?, ?)""",
+                    (timeframe, row["kind"], pivot_time, price, source_tf, int(update)),
                 )
                 added += 1
             elif (existing["kind"] != row["kind"]
@@ -205,97 +193,117 @@ def _prepare_anchors(conn, timeframe, bars, parent=None):
     return sorted(anchors, key=lambda anchor: anchor["index"]), added
 
 
-def sync(conn, config, timeframe, bars, seed_limit=None, parent=None):
-    """计算并落库某个周期的枢轴点；parent 存在时先注入其父级锚点。
+def _record_candidate(conn, timeframe, pending):
+    """记录本轮未确认候选，并回填上一条候选的最终结果（只记录，不改变识别行为）。
 
-    seed_limit：只回退到该时间（含）之前的最后枢轴作为起点，用于 --erase 后重算。
-    锚点缺失 deviation/confirm_time 时，自动回退到最早待处理锚点之前重算；
+    - 上一条候选在本轮被确认为枢轴 → outcome='confirmed'；
+    - 上一条候选已消失（换了方向或换了位置）→ outcome='rejected'；
+    - 与本轮完全相同的候选 → 继续保持 pending，只刷新快照时间与特征。
+    """
+    as_of = data.utc_iso(pd.Timestamp.now(tz="UTC"))
+    current = None
+    if pending is not None:
+        current = (pending["kind"], data.utc_iso(pending["time"]))
+
+    # 最终确认结果以数据库为准：可能已在本轮的交替清理里被删掉
+    confirmed = {
+        (row["kind"], row["pivot_time"]): row
+        for row in conn.execute(
+            """SELECT id, kind, pivot_time, confirm_time FROM pivot
+               WHERE timeframe = ? AND is_confirmed = 1""", (timeframe,))
+    }
+    rows = conn.execute(
+        """SELECT id, kind, pivot_time FROM pivot_candidate
+           WHERE timeframe = ? AND outcome = 'pending'""", (timeframe,)).fetchall()
+    for row in rows:
+        key = (row["kind"], row["pivot_time"])
+        if key == current:
+            continue
+        hit = confirmed.get(key)
+        if hit is not None:
+            conn.execute(
+                """UPDATE pivot_candidate
+                   SET outcome = 'confirmed', outcome_pivot_id = ?,
+                       outcome_confirm_time = ? WHERE id = ?""",
+                (int(hit["id"]), hit["confirm_time"], row["id"]))
+        else:
+            conn.execute(
+                "UPDATE pivot_candidate SET outcome = 'rejected' WHERE id = ?", (row["id"],))
+
+    if pending is None:
+        return
+    pivot_time = data.utc_iso(pending["time"])
+    previous = conn.execute(
+        """SELECT id FROM pivot WHERE timeframe = ? AND pivot_time < ?
+           AND is_confirmed = 1 ORDER BY pivot_time DESC LIMIT 1""",
+        (timeframe, pivot_time)).fetchone()
+    conn.execute(
+        """INSERT INTO pivot_candidate
+           (timeframe, as_of, kind, pivot_time, price, last_pivot_id, bars_since,
+            need, rev_ratio, age_ratio, ext_ratio, probability)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (timeframe, kind, pivot_time) DO UPDATE SET
+               as_of = excluded.as_of, price = excluded.price,
+               last_pivot_id = excluded.last_pivot_id, bars_since = excluded.bars_since,
+               need = excluded.need, rev_ratio = excluded.rev_ratio,
+               age_ratio = excluded.age_ratio, ext_ratio = excluded.ext_ratio,
+               probability = excluded.probability,
+               outcome = 'pending', outcome_pivot_id = NULL, outcome_confirm_time = NULL""",
+        (timeframe, as_of, pending["kind"], pivot_time, pending["price"],
+         previous["id"] if previous else None, pending.get("bars_since"),
+         pending.get("need"), pending.get("rev_ratio"), pending.get("age_ratio"),
+         pending.get("ext_ratio"), pending["probability"]))
+
+
+def sync(conn, config, timeframe, bars, seed_limit=None, parent=None, update=1):
+    """整窗重算并落库某个周期的枢轴点；parent 存在时先注入其父级锚点。
+
+    从现有 K 线窗口起点全量计算，不再沿用最后枢轴增量续算；
+    已有枢轴按 (timeframe, pivot_time) 保留并更新信息，不存在则新增，
+    新增记录把 update 写入 pivot."update"。
     被锁定波浪占用的枢轴时间一律跳过，不改写既有值。
     """
-    params = resolve_params(config, timeframe)
-
-    # 必须在注入前取增量种子，否则最新注入的父级锚点会让整段历史被跳过。
-    last_row = conn.execute(
-        """SELECT id, seq, kind, price, pivot_time FROM pivot
-           WHERE timeframe = ? AND is_confirmed = 1
-             AND (? IS NULL OR pivot_time <= ?)
-           ORDER BY pivot_time DESC LIMIT 1""",
-        (timeframe, seed_limit, seed_limit),
-    ).fetchone()
-    anchors, injected = _prepare_anchors(conn, timeframe, bars, parent=parent)
-
-    # 有尚未被 custom 处理的父级锚点时，回退到最早锚点之前，让它真正参与计算。
-    incomplete = []
-    for anchor in anchors:
-        if anchor["locked"]:
-            continue
-        row = conn.execute(
-            """SELECT deviation, confirm_time FROM pivot
-               WHERE timeframe = ? AND pivot_time = ?""",
-            (timeframe, anchor["time"]),
-        ).fetchone()
-        # deviation 对序列首个枢轴可以合法为 NULL；confirm_time 才是“是否已处理”的判据。
-        if row is not None and row["confirm_time"] is None:
-            incomplete.append(anchor["time"])
-    if incomplete:
-        earliest = min(incomplete)
-        if last_row is None or last_row["pivot_time"] >= earliest:
-            last_row = conn.execute(
-                """SELECT id, seq, kind, price, pivot_time FROM pivot
-                   WHERE timeframe = ? AND is_confirmed = 1 AND pivot_time < ?
-                     AND (? IS NULL OR pivot_time <= ?)
-                   ORDER BY pivot_time DESC LIMIT 1""",
-                (timeframe, earliest, seed_limit, seed_limit),
-            ).fetchone()
-
-    # 从数据库取最后确认枢轴作为 seed，若不在当前窗口则整窗重算。
-    seed = None
-    if last_row is not None:
-        # 检查最后确认枢轴是否在当前窗口k线内。
-        match = np.flatnonzero(bars["open_time"] == pd.Timestamp(last_row["pivot_time"]))
-        if match.size:
-            seed = {"kind": last_row["kind"], "price": float(last_row["price"]), "index": int(match[0])}
-        else:
-            logger.warning("%s 最后枢轴 %s 不在当前窗口内，回退为整窗重算", timeframe, last_row["pivot_time"])
-
-
-    #调用唯一的 custom 算法；anchors 为父级与锁定枢轴约束。
-    confirmed, pending, _ = zigzag_custom.compute(bars, params, seed=seed, anchors=anchors)
-    if seed is not None:
-        confirmed = [p for p in confirmed if p["index"] > seed["index"]]
-    computed_times = {data.utc_iso(pivot["time"]) for pivot in confirmed}
-
-    # 回退重算时删除结果里已不存在的普通枢轴；父级锚点和锁定枢轴均在计算结果中。
+    params = resolve_params(config, timeframe, update)
     window_start = data.utc_iso(bars["open_time"].iloc[0])
     window_end = data.utc_iso(bars["open_time"].iloc[-1])
-    locked = locked_pivot_ids(conn)
-    if seed is None:
-        stale_rows = conn.execute(
-            """SELECT id, pivot_time FROM pivot WHERE timeframe = ? AND is_confirmed = 1
-               AND pivot_time >= ? AND pivot_time <= ?""",
+    # 在注入锚点和整窗重算前记录窗口内已有枢轴，用于区分“已有并更新”和“本次新插入”。
+    existing_before = {
+        row["pivot_time"] for row in conn.execute(
+            """SELECT pivot_time FROM pivot
+               WHERE timeframe = ? AND is_confirmed = 1
+                 AND pivot_time >= ? AND pivot_time <= ?""",
             (timeframe, window_start, window_end),
-        ).fetchall()
-    else:
-        stale_rows = conn.execute(
-            """SELECT id, pivot_time FROM pivot WHERE timeframe = ? AND is_confirmed = 1
-               AND pivot_time > ? AND pivot_time <= ?""",
-            (timeframe, data.utc_iso(last_row["pivot_time"]), window_end),
-        ).fetchall()
+        )
+    }
+    anchors, injected = _prepare_anchors(conn, timeframe, bars, parent=parent, update=update)
+
+    # 调用唯一的 custom 算法；anchors 为父级与锁定枢轴约束。
+    confirmed, pending, _ = zigzag_custom.compute(bars, params, seed=None, anchors=anchors)
+    computed_times = {data.utc_iso(pivot["time"]) for pivot in confirmed}
+
+    # 删除结果里已不存在的普通枢轴；父级锚点和锁定枢轴均在计算结果中。
+    locked = locked_pivot_ids(conn)
+    stale_rows = conn.execute(
+        """SELECT id, pivot_time FROM pivot WHERE timeframe = ? AND is_confirmed = 1
+           AND pivot_time >= ? AND pivot_time <= ?""",
+        (timeframe, window_start, window_end),
+    ).fetchall()
     stale = [row for row in stale_rows
              if row["pivot_time"] not in computed_times and row["id"] not in locked]
     for row in stale:
         conn.execute("DELETE FROM pivot WHERE id = ?", (row["id"],))
 
-    seq = conn.execute(
-        "SELECT COALESCE(MAX(seq), 0) AS s FROM pivot WHERE timeframe = ?", (timeframe,)
-    ).fetchone()["s"]
     locked_times = _locked_times(conn, timeframe)
     inserted = 0
+    updated = 0
     for pivot in confirmed:
-        seq += 1
         pivot_time = data.utc_iso(pivot["time"])
         if pivot_time in locked_times:
             continue
+        if pivot_time in existing_before:
+            updated += 1
+        else:
+            inserted += 1
         hh_ll = _hh_ll(conn, timeframe, pivot["kind"], pivot["price"], pivot_time)
         previous = conn.execute(
             """SELECT id FROM pivot WHERE timeframe = ? AND pivot_time < ?
@@ -304,19 +312,19 @@ def sync(conn, config, timeframe, bars, seed_limit=None, parent=None):
         ).fetchone()
         conn.execute(
             """INSERT INTO pivot
-               (timeframe, seq, kind, pivot_time, price, is_confirmed,
-                probability, hh_ll, prev_pivot_id, deviation, confirm_time)
-               VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?)
+               (timeframe, kind, pivot_time, price, is_confirmed,
+                probability, hh_ll, prev_pivot_id, deviation, confirm_time, "update")
+               VALUES (?, ?, ?, ?, 1, NULL, ?, ?, ?, ?, ?)
                ON CONFLICT (timeframe, pivot_time) DO UPDATE SET
                    kind = excluded.kind, price = excluded.price, is_confirmed = 1,
                    probability = NULL, hh_ll = excluded.hh_ll,
                    prev_pivot_id = excluded.prev_pivot_id,
                    deviation = excluded.deviation, confirm_time = excluded.confirm_time""",
-            (timeframe, seq, pivot["kind"], pivot_time, pivot["price"],
+            (timeframe, pivot["kind"], pivot_time, pivot["price"],
              hh_ll, previous["id"] if previous else None, pivot["deviation"],
-             data.utc_iso(pivot["confirm_time"])),
+             data.utc_iso(pivot["confirm_time"]), int(update)),
         )
-        inserted += 1
+        # 计数已在循环开头按运行前快照判定
 
     # 未确认枢轴：每轮先清理旧候选
     conn.execute("UPDATE kline SET is_pending = 0 WHERE timeframe = ? AND is_pending = 1",
@@ -331,7 +339,6 @@ def sync(conn, config, timeframe, bars, seed_limit=None, parent=None):
             (timeframe, pivot_time),
         ).fetchone() is not None
     if pending is not None and not already_confirmed:
-        seq += 1
         pivot_time = data.utc_iso(pending["time"])
         if pivot_time in locked_times:
             pending = None
@@ -339,34 +346,35 @@ def sync(conn, config, timeframe, bars, seed_limit=None, parent=None):
             hh_ll = _hh_ll(conn, timeframe, pending["kind"], pending["price"], pivot_time)
             conn.execute(
                 """INSERT INTO pivot
-                   (timeframe, seq, kind, pivot_time, price, is_confirmed,
-                    probability, hh_ll, prev_pivot_id, deviation, confirm_time)
-                   VALUES (?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, NULL)
+                   (timeframe, kind, pivot_time, price, is_confirmed,
+                    probability, hh_ll, prev_pivot_id, deviation, confirm_time, "update")
+                   VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?, NULL, ?)
                    ON CONFLICT (timeframe, pivot_time) DO UPDATE SET
                        price = excluded.price, probability = excluded.probability,
                        hh_ll = excluded.hh_ll, deviation = excluded.deviation""",
-                (timeframe, seq, pending["kind"], pivot_time, pending["price"],
-                 pending["probability"], hh_ll, pending["deviation"]),
+                (timeframe, pending["kind"], pivot_time, pending["price"],
+                 pending["probability"], hh_ll, pending["deviation"], int(update)),
             )
 
     # 最后一道交替约束只用于 seed/历史数据等边界；父级与锁定锚点永不删除。
     removed = _dedupe_alternation(conn, timeframe, {anchor["time"] for anchor in anchors})
     if not removed:
         _refresh_links(conn, timeframe)
-    _renumber_seq(conn, timeframe)
     _sync_klines(conn, timeframe, bars)
+    _record_candidate(conn, timeframe, pending)
     conn.commit()
 
-    logger.info("%s 枢轴: 写入 %d 个，累计 %d 个；约束锚点 %d 个（新注入 %d），"
-                "同类相邻清理 %d 个；候选 %s（概率 %s）",
-                timeframe, inserted,
-                conn.execute("SELECT COUNT(*) AS c FROM pivot WHERE timeframe = ? AND is_confirmed = 1",
-                             (timeframe,)).fetchone()["c"],
+    logger.info("%s 枢轴: 数据库已有并更新 %d 个，新插入 %d 个，累计 %d 个；"
+                "约束锚点 %d 个（新注入 %d），同类相邻清理 %d 个；候选 %s（概率 %s）",
+                timeframe, updated, inserted,
+                conn.execute(
+                    "SELECT COUNT(*) AS c FROM pivot WHERE timeframe = ? AND is_confirmed = 1",
+                    (timeframe,)).fetchone()["c"],
                 len(anchors), injected, removed,
                 f"{pending['kind']}@{pending['time']}" if pending else "无",
                 f"{pending['probability']:.2f}" if pending else "-")
-    return {"inserted": inserted, "pending": pending, "injected": injected,
-            "deduped": removed}
+    return {"inserted": inserted, "updated": updated, "pending": pending,
+            "injected": injected, "deduped": removed}
 
 
 def _refresh_links(conn, timeframe):
@@ -518,66 +526,6 @@ def _dedupe_alternation(conn, timeframe, anchor_times):
     return len(dropped)
 
 
-def _last_confirmed_time(conn, timeframe):
-    '''返回某周期的最后一个已确认枢轴时间。'''
-
-    row = conn.execute(
-        """SELECT pivot_time FROM pivot WHERE timeframe = ? AND is_confirmed = 1
-           ORDER BY pivot_time DESC LIMIT 1""",
-        (timeframe,),
-    ).fetchone()
-    return row["pivot_time"] if row else None
-
-
-def _bar_start(parent_bars, stamp):
-    """stamp 所属父级 K 线的开盘时间（UTC ISO）；早于窗口则返回 None。"""
-    starts = [pd.Timestamp(value) for value in parent_bars["open_time"]]
-    index = bisect.bisect_right(starts, stamp) - 1
-    if index < 0:
-        return None
-    return data.utc_iso(starts[index])
-
-
-def _common_pivot_pairs(conn, parent, child, parent_bars):
-    """上下级共同的枢轴点对 [(父级枢轴, 子级枢轴), ...]，按父级枢轴时间降序。
-
-    "共同"指子级枢轴落在父级枢轴那根 K 线内：父级枢轴时间是那根 K 线的开盘时间，
-    极值实际由它内部的某一根子 K 线产生，两者时间一般并不相等。
-    """
-    starts = [pd.Timestamp(value) for value in parent_bars["open_time"]]
-    if not starts:
-        return []
-    span = parent_bar_span(parent)
-    ends = starts[1:] + [starts[-1] + span]
-    pairs = []
-    for row in conn.execute(
-            """SELECT pivot_time FROM pivot WHERE timeframe = ? AND is_confirmed = 1""",
-            (child,)):
-        stamp = pd.Timestamp(row["pivot_time"])
-        index = bisect.bisect_right(starts, stamp) - 1
-        if index < 0 or stamp >= ends[index]:
-            continue
-        pairs.append((data.utc_iso(starts[index]), data.utc_iso(stamp)))
-    pairs.sort(key=lambda item: item[0], reverse=True)
-    return pairs
-
-
-def _truncate_after(conn, timeframe, anchor_time):
-    """删除 anchor 之后的非锁定枢轴（含候选），并清掉对应 K 线标记。"""
-    removed = conn.execute(
-        """DELETE FROM pivot WHERE timeframe = ? AND pivot_time > ? AND locked = 0""",
-        (timeframe, anchor_time),
-    ).rowcount
-    conn.execute(
-        """UPDATE kline SET is_pending = 0, pivot_id = NULL
-           WHERE timeframe = ? AND open_time > ?
-             AND (pivot_id IS NULL OR pivot_id NOT IN (
-                   SELECT id FROM pivot WHERE locked = 1))""",
-        (timeframe, anchor_time),
-    )
-    return removed
-
-
 def erase(conn, timeframes, bars):
     """清掉对齐起点之后的非锁定枢轴，供重新计算。
 
@@ -601,76 +549,3 @@ def erase(conn, timeframes, bars):
     logger.info("erase: 从 %s 起清理 %d 个非锁定枢轴（保留 %d 个锁定枢轴）",
                 anchor_iso, removed, len(locked))
     return anchor_iso
-
-
-def build_alignment(conn, config, timeframes, bars):
-    """按"最后一个枢轴点"对齐上下级，返回父子链 [(parent, child), ...]（粗->细）。
-
-    对每一对 parent=上级、child=下级：
-    - 上级最后枢轴早于下级：以双方最后一个共同枢轴（通常就是上级最后枢轴）为起点，
-      截断下级其后的枢轴，由后续 sync 从该点重算下级；
-    - 上级最后枢轴晚于下级：上级回退到双方最后一个共同枢轴，从该点重算上级；
-    - 没有共同枢轴、或重算起点不在该级 K 线窗口内（取数范围不足）：无法对齐，
-      跳过中间周期，改由上级与更细的周期按同样规则对齐。
-
-    截断发生在 pivots.sync 之前，sync 会以截断后的最后枢轴为 seed 增量续算。
-    """
-    from data import TIMEFRAME_MINUTES
-
-    # 按时间降序（粗->细）
-    ordered = sorted(timeframes, key=lambda tf: TIMEFRAME_MINUTES[tf])
-
-    pairs = []
-    parent_idx = len(ordered) - 1
-    child_idx = parent_idx - 1
-    while child_idx >= 0:
-        parent, child = ordered[parent_idx], ordered[child_idx]
-        parent_last = _last_confirmed_time(conn, parent)
-        child_last = _last_confirmed_time(conn, child)
-
-        # 有一方还没算过：无需对齐，各自整窗计算，后续 nesting 保证父级枢轴注入子级
-        if parent_last is None or child_last is None:
-            pairs.append((parent, child))
-
-            #循环 跳过更细周期，继续对齐更粗周期
-            parent_idx = child_idx
-            child_idx -= 1
-            continue
-
-        # 子级最后枢轴落在父级最后枢轴那根 K 线内即视为已对齐
-        if _bar_start(bars[parent], pd.Timestamp(child_last)) == parent_last:
-            logger.info("%s 与 %s 最后枢轴已对齐（%s），无需重算", parent, child, parent_last)
-            pairs.append((parent, child))
-            parent_idx = child_idx
-            child_idx -= 1
-            continue
-
-        # 找到上下周期的共同枢轴点，尝试对齐
-        commons = _common_pivot_pairs(conn, parent, child, bars[parent])
-        if not commons:
-            logger.warning("%s 与 %s 没有共同枢轴点，无法对齐，尝试与更细周期对齐",
-                           parent, child)
-            child_idx -= 1
-            continue
-
-        anchor_parent, anchor_child = commons[0]  #对齐的枢轴点
-        target = child if parent_last < child_last else parent
-        anchor = anchor_child if target == child else anchor_parent
-        if not bool((bars[target]["open_time"] == pd.Timestamp(anchor)).any()):
-            logger.warning("%s 与 %s 的对齐起点 %s 不在 %s 的 K 线窗口内（取数不足），"
-                           "无法对齐，尝试与更细周期对齐",
-                           parent, child, anchor, target)
-            child_idx -= 1
-            continue
-
-        # 截断下级其后的枢轴，由后续 sync 从该点重算下级
-        removed = _truncate_after(conn, target, anchor)
-        logger.info("对齐: %s 最后枢轴 %s / %s 最后枢轴 %s -> 回退到共同枢轴，对齐的目标周期:%s ( %s ) 重算"
-                    "（删除其后 %d 个枢轴）",
-                    parent, parent_last, child, child_last, target, anchor, removed)
-        pairs.append((parent, child))
-        parent_idx = child_idx
-        child_idx -= 1
-
-    conn.commit()
-    return pairs
